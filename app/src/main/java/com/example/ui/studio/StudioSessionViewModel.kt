@@ -1,8 +1,19 @@
 package com.example.ui.studio
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.example.data.TemplateRepository
+import com.example.data.local.DraftRepository
+import com.example.data.local.InviteCraftDatabase
+import com.example.data.local.RoomDraftRepository
+import com.example.export.AndroidInvitationMediaExporter
+import com.example.export.ExportFormat
+import com.example.export.GalleryExportResult
+import com.example.export.InvitationMediaExporter
+import com.example.export.SharePrepareResult
 import com.example.model.EditableTextLayer
 import com.example.model.EventDetailsDraft
 import com.example.model.InvitationDesign
@@ -14,16 +25,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.UUID
+
+sealed interface EditorStatusFeedback {
+  data class DraftSaved(val title: String) : EditorStatusFeedback
+
+  data class ExportSuccess(val displayName: String) : EditorStatusFeedback
+
+  data class Error(val message: String) : EditorStatusFeedback
+}
 
 data class StudioSessionUiState(
   val selectedTemplate: InvitationTemplate? = null,
+  val currentDraftId: String? = null,
+  val currentCreatedAtMillis: Long? = null,
   val language: TemplateLanguage = TemplateLanguage.ENGLISH,
   val eventDraft: EventDetailsDraft? = null,
   val editorLayers: List<EditableTextLayer> = emptyList(),
   val activeLayerId: String? = null,
   val savedDesigns: List<SavedInvitationCard> = emptyList(),
-  val lastSavedMessage: String? = null,
+  val exportFormat: ExportFormat = ExportFormat.PNG,
+  val isExporting: Boolean = false,
+  val isSharing: Boolean = false,
+  val statusFeedback: EditorStatusFeedback? = null,
+  val pendingShareEvent: SharePrepareResult.Success? = null,
 )
 
 data class SavedInvitationCard(
@@ -31,16 +57,30 @@ data class SavedInvitationCard(
   val template: InvitationTemplate,
   val language: TemplateLanguage,
   val layers: List<EditableTextLayer>,
+  val createdAtMillis: Long = 0L,
+  val updatedAtMillis: Long = 0L,
 )
 
 /**
  * Shared studio session ViewModel keeping the selected template,
- * user's event details, and editor layers consistent across
- * Template Gallery -> Template Preview -> Use Template -> Event Details -> Editor.
+ * persisted user drafts, editable layers, and export/share state consistent
+ * across Home -> Gallery -> Preview -> Event Details -> Editor -> My Designs.
  */
-class StudioSessionViewModel : ViewModel() {
+class StudioSessionViewModel(
+  private val draftRepository: DraftRepository,
+  private val mediaExporter: InvitationMediaExporter,
+) : ViewModel() {
+
   private val _uiState = MutableStateFlow(StudioSessionUiState())
   val uiState: StateFlow<StudioSessionUiState> = _uiState.asStateFlow()
+
+  init {
+    viewModelScope.launch {
+      draftRepository.observeSavedDesigns().collect { persistedDesigns ->
+        _uiState.update { it.copy(savedDesigns = persistedDesigns) }
+      }
+    }
+  }
 
   fun selectTemplate(
     template: InvitationTemplate,
@@ -50,12 +90,15 @@ class StudioSessionViewModel : ViewModel() {
       val draft = buildDefaultDraft(template, preferredLanguage)
       state.copy(
         selectedTemplate = template,
+        currentDraftId = null,
+        currentCreatedAtMillis = null,
         language = preferredLanguage,
         eventDraft = draft,
         editorLayers = template.textLayers,
         activeLayerId = template.textLayers.firstOrNull { it.role == TextLayerRole.TITLE }?.id
           ?: template.textLayers.firstOrNull()?.id,
-        lastSavedMessage = null,
+        statusFeedback = null,
+        pendingShareEvent = null,
       )
     }
   }
@@ -74,7 +117,6 @@ class StudioSessionViewModel : ViewModel() {
       val template = state.selectedTemplate ?: return@update state.copy(language = language)
       val currentDraft = state.eventDraft
       val previousLang = state.language
-      // If fields still match the previous language's defaults, switch smoothly to new language defaults
       val updatedDraft =
         if (currentDraft == null) {
           buildDefaultDraft(template, language)
@@ -280,39 +322,58 @@ class StudioSessionViewModel : ViewModel() {
     }
   }
 
-  fun saveCurrentDesign(): SavedInvitationCard? {
-    val state = _uiState.value
-    val template = state.selectedTemplate ?: return null
+  fun saveCurrentDesign() {
+    val snapshot = _uiState.value
+    val template = snapshot.selectedTemplate ?: return
+    val layers = snapshot.editorLayers.ifEmpty { template.textLayers }
     val titleLayer =
-      state.editorLayers.firstOrNull { it.role == TextLayerRole.TITLE }?.textFor(state.language)
+      layers.firstOrNull { it.role == TextLayerRole.TITLE }?.textFor(snapshot.language)
         ?.takeIf { it.isNotBlank() }
         ?: template.name
-    val saved =
-      SavedInvitationCard(
-        design =
-          InvitationDesign(
-            id = UUID.randomUUID().toString(),
+    val stableDraftId = snapshot.currentDraftId ?: UUID.randomUUID().toString()
+    val createdAt = snapshot.currentCreatedAtMillis
+
+    // Lock draft ID synchronously so rapid taps or immediate updates reuse the same record.
+    _uiState.update { it.copy(currentDraftId = stableDraftId) }
+
+    viewModelScope.launch {
+      try {
+        val persisted =
+          draftRepository.saveDraft(
+            draftId = stableDraftId,
+            template = template,
             title = titleLayer,
-            occasion = template.occasion,
-            updatedAtLabel = "Just now",
-          ),
-        template = template,
-        language = state.language,
-        layers = state.editorLayers,
-      )
-    _uiState.update { current ->
-      current.copy(
-        savedDesigns = listOf(saved) + current.savedDesigns,
-        lastSavedMessage = titleLayer,
-      )
+            language = snapshot.language,
+            layers = layers,
+            createdAtMillis = createdAt,
+          )
+        _uiState.update { current ->
+          val updatedList =
+            listOf(persisted) + current.savedDesigns.filterNot { it.design.id == persisted.design.id }
+          current.copy(
+            currentDraftId = persisted.design.id,
+            currentCreatedAtMillis = persisted.createdAtMillis,
+            savedDesigns = updatedList,
+            statusFeedback = EditorStatusFeedback.DraftSaved(titleLayer),
+          )
+        }
+      } catch (t: Throwable) {
+        _uiState.update { current ->
+          current.copy(
+            statusFeedback =
+              EditorStatusFeedback.Error(t.message ?: "Failed to save draft locally."),
+          )
+        }
+      }
     }
-    return saved
   }
 
   fun openSavedDesign(saved: SavedInvitationCard) {
     _uiState.update { state ->
       state.copy(
         selectedTemplate = saved.template,
+        currentDraftId = saved.design.id,
+        currentCreatedAtMillis = saved.createdAtMillis,
         language = saved.language,
         editorLayers = saved.layers,
         eventDraft =
@@ -339,13 +400,99 @@ class StudioSessionViewModel : ViewModel() {
                 .orEmpty(),
           ),
         activeLayerId = saved.layers.firstOrNull { it.role == TextLayerRole.TITLE }?.id,
-        lastSavedMessage = null,
+        statusFeedback = null,
+        pendingShareEvent = null,
       )
     }
   }
 
-  fun clearSavedMessage() {
-    _uiState.update { it.copy(lastSavedMessage = null) }
+  fun setExportFormat(format: ExportFormat) {
+    _uiState.update { it.copy(exportFormat = format) }
+  }
+
+  fun exportToGallery() {
+    val snapshot = _uiState.value
+    if (snapshot.isExporting || snapshot.isSharing) return
+    val template = snapshot.selectedTemplate ?: return
+    val layers = snapshot.editorLayers.ifEmpty { template.textLayers }
+
+    _uiState.update { it.copy(isExporting = true, statusFeedback = null) }
+
+    viewModelScope.launch {
+      val result =
+        mediaExporter.saveToGallery(
+          template = template,
+          layers = layers,
+          language = snapshot.language,
+          format = snapshot.exportFormat,
+        )
+      _uiState.update { current ->
+        when (result) {
+          is GalleryExportResult.Success ->
+            current.copy(
+              isExporting = false,
+              statusFeedback = EditorStatusFeedback.ExportSuccess(result.displayName),
+            )
+          is GalleryExportResult.Failure ->
+            current.copy(
+              isExporting = false,
+              statusFeedback = EditorStatusFeedback.Error(result.message),
+            )
+        }
+      }
+    }
+  }
+
+  fun prepareShare() {
+    val snapshot = _uiState.value
+    if (snapshot.isExporting || snapshot.isSharing) return
+    val template = snapshot.selectedTemplate ?: return
+    val layers = snapshot.editorLayers.ifEmpty { template.textLayers }
+
+    _uiState.update {
+      it.copy(isSharing = true, statusFeedback = null, pendingShareEvent = null)
+    }
+
+    viewModelScope.launch {
+      when (
+        val result =
+          mediaExporter.prepareShare(
+            template = template,
+            layers = layers,
+            language = snapshot.language,
+            format = snapshot.exportFormat,
+          )
+      ) {
+        is SharePrepareResult.Success ->
+          _uiState.update { current ->
+            current.copy(isSharing = false, pendingShareEvent = result)
+          }
+        is SharePrepareResult.Failure ->
+          _uiState.update { current ->
+            current.copy(
+              isSharing = false,
+              statusFeedback = EditorStatusFeedback.Error(result.message),
+            )
+          }
+      }
+    }
+  }
+
+  fun consumeShareEvent() {
+    _uiState.update { it.copy(pendingShareEvent = null) }
+  }
+
+  fun onShareLaunchFailed(reason: String) {
+    _uiState.update {
+      it.copy(
+        pendingShareEvent = null,
+        statusFeedback = EditorStatusFeedback.Error(reason),
+      )
+    }
+  }
+
+  fun clearStatusFeedback() {
+    _uiState.update { it.copy(statusFeedback = null) }
   }
 
   private fun buildDefaultDraft(
@@ -362,4 +509,22 @@ class StudioSessionViewModel : ViewModel() {
       venue = template.layerText(TextLayerRole.VENUE, language),
       hostNote = template.layerText(TextLayerRole.HOST_NOTE, language),
     )
+
+  companion object {
+    fun factory(context: Context): ViewModelProvider.Factory {
+      val appContext = context.applicationContext
+      return object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+          val dao = InviteCraftDatabase.getInstance(appContext).draftDao()
+          val repository = RoomDraftRepository(dao)
+          val exporter = AndroidInvitationMediaExporter(appContext)
+          return StudioSessionViewModel(
+            draftRepository = repository,
+            mediaExporter = exporter,
+          ) as T
+        }
+      }
+    }
+  }
 }

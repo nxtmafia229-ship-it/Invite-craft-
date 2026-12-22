@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -22,7 +26,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.R
 import com.example.data.TemplateRepository
+import com.example.export.AndroidInvitationMediaExporter
 import com.example.model.Occasion
 import com.example.ui.components.InviteCraftBottomBar
 import com.example.ui.components.InviteCraftNavigationRail
@@ -55,14 +61,43 @@ private const val ROUTE_EDITOR_PATTERN = "$ROUTE_EDITOR_PREFIX/{$ARG_TEMPLATE_ID
 fun InviteCraftApp(
   homeViewModel: HomeViewModel = viewModel(),
   galleryViewModel: TemplateGalleryViewModel = viewModel(),
-  studioViewModel: StudioSessionViewModel = viewModel(),
+  studioViewModel: StudioSessionViewModel =
+    viewModel(factory = StudioSessionViewModel.factory(LocalContext.current)),
 ) {
+  val context = LocalContext.current
   val navController = rememberNavController()
   val navBackStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = navBackStackEntry?.destination?.route
   val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
   val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
   val studioUiState by studioViewModel.uiState.collectAsStateWithLifecycle()
+
+  val shareLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      // Safe cancellation or completion cleanup
+      studioViewModel.consumeShareEvent()
+    }
+
+  val pendingShare = studioUiState.pendingShareEvent
+  val shareOccasionLabel =
+    studioUiState.selectedTemplate?.occasion?.let { stringResource(it.titleRes) }.orEmpty()
+  val shareFailedFallback = stringResource(R.string.editor_share_failed)
+
+  LaunchedEffect(pendingShare) {
+    if (pendingShare != null) {
+      val chooserIntent =
+        AndroidInvitationMediaExporter.buildShareChooserIntent(
+          context = context,
+          result = pendingShare,
+          occasionName = shareOccasionLabel.ifBlank { "InviteCraft" },
+        )
+      studioViewModel.consumeShareEvent()
+      runCatching { shareLauncher.launch(chooserIntent) }
+        .onFailure { error ->
+          studioViewModel.onShareLaunchFailed(error.message ?: shareFailedFallback)
+        }
+    }
+  }
 
   val isTopLevelTab = InviteCraftTab.entries.any { it.route == currentRoute }
 
@@ -263,7 +298,10 @@ fun InviteCraftApp(
                 layers = studioUiState.editorLayers.ifEmpty { template.textLayers },
                 activeLayerId = studioUiState.activeLayerId,
                 language = studioUiState.language,
-                savedMessage = studioUiState.lastSavedMessage,
+                exportFormat = studioUiState.exportFormat,
+                isExporting = studioUiState.isExporting,
+                isSharing = studioUiState.isSharing,
+                statusFeedback = studioUiState.statusFeedback,
                 onLanguageChange = studioViewModel::setLanguage,
                 onSelectLayer = studioViewModel::selectActiveLayer,
                 onUpdateLayerText = studioViewModel::updateActiveLayerText,
@@ -272,8 +310,11 @@ fun InviteCraftApp(
                 onUpdateColor = studioViewModel::updateActiveLayerColor,
                 onUpdateFontStyle = studioViewModel::updateActiveLayerFontStyle,
                 onResetLayerPosition = studioViewModel::resetActiveLayerPosition,
+                onSelectExportFormat = studioViewModel::setExportFormat,
                 onSaveDesign = { studioViewModel.saveCurrentDesign() },
-                onSavedMessageConsumed = studioViewModel::clearSavedMessage,
+                onExportImage = { studioViewModel.exportToGallery() },
+                onShareInvitation = { studioViewModel.prepareShare() },
+                onFeedbackConsumed = studioViewModel::clearStatusFeedback,
                 onNavigateBack = { navController.popBackStack() },
               )
             }

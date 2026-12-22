@@ -101,8 +101,21 @@
     <string name="editor_vertical_pos">Vertical Position</string>
     <string name="editor_font_style">Typeface</string>
     <string name="editor_text_color">Ink Color</string>
-    <string name="cta_save_design">Save to My Designs</string>
-    <string name="editor_saved_snackbar">Saved “%1$s” to My Designs</string>
+    <string name="cta_save_design">Save Draft</string>
+    <string name="cta_export_image">Export Image</string>
+    <string name="cta_share_invitation">Share</string>
+    <string name="editor_export_format_label">Export Format</string>
+    <string name="format_png">PNG</string>
+    <string name="format_jpg">JPG</string>
+    <string name="editor_saved_snackbar">Draft “%1$s” saved to My Designs</string>
+    <string name="editor_export_success">Saved %1$s to Pictures/InviteCraft</string>
+    <string name="editor_export_failed">Could not save image to Gallery. Please try again.</string>
+    <string name="editor_share_failed">Could not prepare invitation for sharing. Please try again.</string>
+    <string name="editor_exporting_progress">Rendering invitation…</string>
+    <string name="editor_sharing_progress">Preparing share card…</string>
+    <string name="share_chooser_title">Share Invitation</string>
+    <string name="share_invitation_subject">%1$s — InviteCraft Invitation</string>
+    <string name="share_invitation_text">You’re invited! Created with InviteCraft for %1$s.</string>
     <string name="editor_reset_layer">Reset Position</string>
 
     <!-- My Designs & Settings -->

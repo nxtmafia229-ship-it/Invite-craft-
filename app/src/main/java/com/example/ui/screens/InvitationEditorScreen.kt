@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,17 +28,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -62,14 +66,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.export.ExportFormat
 import com.example.model.EditableTextLayer
 import com.example.model.InvitationTemplate
 import com.example.model.TemplateFontStyle
 import com.example.model.TemplateLanguage
 import com.example.ui.components.InvitationCardCanvas
 import com.example.ui.components.LanguageSwitchPill
+import com.example.ui.studio.EditorStatusFeedback
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.AntiqueGoldBright
 import com.example.ui.theme.CharcoalInk
@@ -102,7 +109,10 @@ fun InvitationEditorScreen(
   layers: List<EditableTextLayer>,
   activeLayerId: String?,
   language: TemplateLanguage,
-  savedMessage: String?,
+  exportFormat: ExportFormat,
+  isExporting: Boolean,
+  isSharing: Boolean,
+  statusFeedback: EditorStatusFeedback?,
   onLanguageChange: (TemplateLanguage) -> Unit,
   onSelectLayer: (String) -> Unit,
   onUpdateLayerText: (String) -> Unit,
@@ -111,22 +121,40 @@ fun InvitationEditorScreen(
   onUpdateColor: (Color) -> Unit,
   onUpdateFontStyle: (TemplateFontStyle) -> Unit,
   onResetLayerPosition: () -> Unit,
+  onSelectExportFormat: (ExportFormat) -> Unit,
   onSaveDesign: () -> Unit,
-  onSavedMessageConsumed: () -> Unit,
+  onExportImage: () -> Unit,
+  onShareInvitation: () -> Unit,
+  onFeedbackConsumed: () -> Unit,
   onNavigateBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
   val savedBannerTemplate = stringResource(R.string.editor_saved_snackbar)
+  val exportSuccessTemplate = stringResource(R.string.editor_export_success)
 
-  LaunchedEffect(savedMessage) {
-    if (!savedMessage.isNullOrBlank()) {
-      snackbarHostState.showSnackbar(String.format(savedBannerTemplate, savedMessage))
-      onSavedMessageConsumed()
+  LaunchedEffect(statusFeedback) {
+    when (statusFeedback) {
+      is EditorStatusFeedback.DraftSaved -> {
+        snackbarHostState.showSnackbar(String.format(savedBannerTemplate, statusFeedback.title))
+        onFeedbackConsumed()
+      }
+      is EditorStatusFeedback.ExportSuccess -> {
+        snackbarHostState.showSnackbar(
+          String.format(exportSuccessTemplate, statusFeedback.displayName),
+        )
+        onFeedbackConsumed()
+      }
+      is EditorStatusFeedback.Error -> {
+        snackbarHostState.showSnackbar(statusFeedback.message)
+        onFeedbackConsumed()
+      }
+      null -> Unit
     }
   }
 
   val activeLayer = layers.firstOrNull { it.id == activeLayerId } ?: layers.firstOrNull()
+  val isBusy = isExporting || isSharing
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -176,46 +204,16 @@ fun InvitationEditorScreen(
       )
     },
     bottomBar = {
-      Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp,
-      ) {
-        Column {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-          ) {
-            Button(
-              onClick = onSaveDesign,
-              shape = RoundedCornerShape(16.dp),
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = MaterialTheme.colorScheme.primary,
-                  contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-              contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-              modifier =
-                Modifier.fillMaxWidth()
-                  .widthIn(max = 520.dp)
-                  .heightIn(min = 52.dp)
-                  .testTag("save_design_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.BookmarkAdded,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                text = stringResource(R.string.cta_save_design),
-                style = MaterialTheme.typography.labelLarge,
-              )
-            }
-          }
-        }
-      }
+      EditorActionBottomBar(
+        exportFormat = exportFormat,
+        isExporting = isExporting,
+        isSharing = isSharing,
+        isBusy = isBusy,
+        onSelectExportFormat = onSelectExportFormat,
+        onSaveDesign = onSaveDesign,
+        onExportImage = onExportImage,
+        onShareInvitation = onShareInvitation,
+      )
     },
   ) { innerPadding ->
     BoxWithConstraints(
@@ -305,6 +303,191 @@ fun InvitationEditorScreen(
             onResetLayerPosition = onResetLayerPosition,
             modifier = Modifier.widthIn(max = 560.dp),
           )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun EditorActionBottomBar(
+  exportFormat: ExportFormat,
+  isExporting: Boolean,
+  isSharing: Boolean,
+  isBusy: Boolean,
+  onSelectExportFormat: (ExportFormat) -> Unit,
+  onSaveDesign: () -> Unit,
+  onExportImage: () -> Unit,
+  onShareInvitation: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    tonalElevation = 2.dp,
+    shadowElevation = 6.dp,
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      if (isBusy) {
+        LinearProgressIndicator(
+          modifier = Modifier.fillMaxWidth().testTag("editor_export_progress"),
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .widthIn(max = 680.dp)
+              .padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text =
+                when {
+                  isExporting -> stringResource(R.string.editor_exporting_progress)
+                  isSharing -> stringResource(R.string.editor_sharing_progress)
+                  else -> stringResource(R.string.editor_export_format_label)
+                },
+              style = MaterialTheme.typography.labelMedium,
+              color =
+                if (isBusy) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              ExportFormat.entries.forEach { format ->
+                val selected = format == exportFormat
+                val labelRes =
+                  if (format == ExportFormat.PNG) R.string.format_png else R.string.format_jpg
+                FilterChip(
+                  selected = selected,
+                  onClick = { onSelectExportFormat(format) },
+                  enabled = !isBusy,
+                  label = {
+                    Text(
+                      text = stringResource(labelRes),
+                      style = MaterialTheme.typography.labelMedium,
+                    )
+                  },
+                  shape = RoundedCornerShape(50),
+                  colors =
+                    FilterChipDefaults.filterChipColors(
+                      selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                      selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                  modifier =
+                    Modifier.heightIn(min = 48.dp)
+                      .testTag("format_chip_${format.name.lowercase()}"),
+                )
+              }
+            }
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            OutlinedButton(
+              onClick = onSaveDesign,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+              modifier =
+                Modifier.weight(1.05f)
+                  .heightIn(min = 48.dp)
+                  .testTag("save_design_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.BookmarkAdded,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(R.string.cta_save_design),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            Button(
+              onClick = onExportImage,
+              enabled = !isBusy,
+              shape = RoundedCornerShape(14.dp),
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+              modifier =
+                Modifier.weight(1.2f)
+                  .heightIn(min = 48.dp)
+                  .testTag("export_image_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Download,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(R.string.cta_export_image),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            FilledTonalButton(
+              onClick = onShareInvitation,
+              enabled = !isBusy,
+              shape = RoundedCornerShape(14.dp),
+              colors =
+                ButtonDefaults.filledTonalButtonColors(
+                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+              modifier =
+                Modifier.weight(0.9f)
+                  .heightIn(min = 48.dp)
+                  .testTag("share_invitation_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(R.string.cta_share_invitation),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
         }
       }
     }
