@@ -1,0 +1,285 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.data.TemplateRepository
+import com.example.model.Occasion
+import com.example.ui.components.InviteCraftBottomBar
+import com.example.ui.components.InviteCraftNavigationRail
+import com.example.ui.components.InviteCraftTab
+import com.example.ui.gallery.TemplateGalleryViewModel
+import com.example.ui.home.HomeViewModel
+import com.example.ui.screens.EventDetailsScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.InvitationEditorScreen
+import com.example.ui.screens.MyDesignsPlaceholderScreen
+import com.example.ui.screens.SettingsPlaceholderScreen
+import com.example.ui.screens.TemplateGalleryScreen
+import com.example.ui.screens.TemplatePreviewScreen
+import com.example.ui.studio.StudioSessionViewModel
+
+private const val ROUTE_OCCASION_PREFIX = "occasion"
+private const val ARG_OCCASION_ID = "occasionId"
+private const val ROUTE_OCCASION_PATTERN = "$ROUTE_OCCASION_PREFIX/{$ARG_OCCASION_ID}"
+
+private const val ROUTE_PREVIEW_PREFIX = "template_preview"
+private const val ROUTE_DETAILS_PREFIX = "event_details"
+private const val ROUTE_EDITOR_PREFIX = "editor"
+private const val ARG_TEMPLATE_ID = "templateId"
+
+private const val ROUTE_PREVIEW_PATTERN = "$ROUTE_PREVIEW_PREFIX/{$ARG_TEMPLATE_ID}"
+private const val ROUTE_DETAILS_PATTERN = "$ROUTE_DETAILS_PREFIX/{$ARG_TEMPLATE_ID}"
+private const val ROUTE_EDITOR_PATTERN = "$ROUTE_EDITOR_PREFIX/{$ARG_TEMPLATE_ID}"
+
+@Composable
+fun InviteCraftApp(
+  homeViewModel: HomeViewModel = viewModel(),
+  galleryViewModel: TemplateGalleryViewModel = viewModel(),
+  studioViewModel: StudioSessionViewModel = viewModel(),
+) {
+  val navController = rememberNavController()
+  val navBackStackEntry by navController.currentBackStackEntryAsState()
+  val currentRoute = navBackStackEntry?.destination?.route
+  val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+  val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
+  val studioUiState by studioViewModel.uiState.collectAsStateWithLifecycle()
+
+  val isTopLevelTab = InviteCraftTab.entries.any { it.route == currentRoute }
+
+  val onSelectTab: (InviteCraftTab) -> Unit = { tab ->
+    navController.navigate(tab.route) {
+      popUpTo(navController.graph.findStartDestination().id) {
+        saveState = true
+      }
+      launchSingleTop = true
+      restoreState = true
+    }
+  }
+
+  val onNavigateToOccasion: (Occasion) -> Unit = { occasion ->
+    navController.navigate("$ROUTE_OCCASION_PREFIX/${occasion.routeId}") {
+      launchSingleTop = true
+    }
+  }
+
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val useNavigationRail = maxWidth >= 600.dp
+
+    Row(modifier = Modifier.fillMaxSize()) {
+      if (useNavigationRail && isTopLevelTab) {
+        InviteCraftNavigationRail(
+          currentRoute = currentRoute,
+          onSelectTab = onSelectTab,
+        )
+      }
+
+      Scaffold(
+        modifier = Modifier.weight(1f).fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+          if (!useNavigationRail && isTopLevelTab) {
+            InviteCraftBottomBar(
+              currentRoute = currentRoute,
+              onSelectTab = onSelectTab,
+            )
+          }
+        },
+      ) { innerPadding ->
+        NavHost(
+          navController = navController,
+          startDestination = InviteCraftTab.HOME.route,
+          modifier = Modifier.fillMaxSize().padding(innerPadding),
+        ) {
+          composable(route = InviteCraftTab.HOME.route) {
+            HomeScreen(
+              uiState = homeUiState,
+              onOccasionClick = onNavigateToOccasion,
+              onSettingsClick = { onSelectTab(InviteCraftTab.SETTINGS) },
+              savedDesigns = studioUiState.savedDesigns,
+              onSavedDesignClick = { saved ->
+                studioViewModel.openSavedDesign(saved)
+                navController.navigate("$ROUTE_EDITOR_PREFIX/${saved.template.id}") {
+                  launchSingleTop = true
+                }
+              },
+            )
+          }
+
+          composable(route = InviteCraftTab.MY_DESIGNS.route) {
+            MyDesignsPlaceholderScreen(
+              onNavigateBack = { navController.popBackStack() },
+              onOccasionSelected = onNavigateToOccasion,
+              savedDesigns = studioUiState.savedDesigns,
+              onSavedDesignClick = { saved ->
+                studioViewModel.openSavedDesign(saved)
+                navController.navigate("$ROUTE_EDITOR_PREFIX/${saved.template.id}") {
+                  launchSingleTop = true
+                }
+              },
+            )
+          }
+
+          composable(route = InviteCraftTab.SETTINGS.route) {
+            SettingsPlaceholderScreen(
+              onNavigateBack = { navController.popBackStack() },
+            )
+          }
+
+          composable(
+            route = ROUTE_OCCASION_PATTERN,
+            arguments =
+              listOf(
+                navArgument(ARG_OCCASION_ID) {
+                  type = NavType.StringType
+                }
+              ),
+          ) { backStackEntry ->
+            val occasionId = backStackEntry.arguments?.getString(ARG_OCCASION_ID)
+            val occasion = Occasion.fromRouteId(occasionId)
+
+            LaunchedEffect(occasion) {
+              galleryViewModel.loadOccasion(occasion)
+            }
+
+            TemplateGalleryScreen(
+              uiState = galleryUiState,
+              onSearchQueryChange = galleryViewModel::onSearchQueryChange,
+              onStyleSelected = galleryViewModel::onStyleSelected,
+              onLanguageToggle = galleryViewModel::onLanguageToggle,
+              onResetFilters = galleryViewModel::resetFilters,
+              onTemplateClick = { template ->
+                studioViewModel.selectTemplate(template, galleryUiState.previewLanguage)
+                navController.navigate("$ROUTE_PREVIEW_PREFIX/${template.id}") {
+                  launchSingleTop = true
+                }
+              },
+              onNavigateBack = { navController.popBackStack() },
+            )
+          }
+
+          composable(
+            route = ROUTE_PREVIEW_PATTERN,
+            arguments =
+              listOf(
+                navArgument(ARG_TEMPLATE_ID) {
+                  type = NavType.StringType
+                }
+              ),
+          ) { backStackEntry ->
+            val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
+            LaunchedEffect(templateId) {
+              studioViewModel.ensureTemplateLoaded(templateId)
+            }
+            val template =
+              studioUiState.selectedTemplate ?: TemplateRepository.findById(templateId)
+            if (template != null) {
+              TemplatePreviewScreen(
+                template = template,
+                language = studioUiState.language,
+                onLanguageChange = studioViewModel::setLanguage,
+                onUseTemplate = {
+                  navController.navigate("$ROUTE_DETAILS_PREFIX/${template.id}") {
+                    launchSingleTop = true
+                  }
+                },
+                onNavigateBack = { navController.popBackStack() },
+              )
+            }
+          }
+
+          composable(
+            route = ROUTE_DETAILS_PATTERN,
+            arguments =
+              listOf(
+                navArgument(ARG_TEMPLATE_ID) {
+                  type = NavType.StringType
+                }
+              ),
+          ) { backStackEntry ->
+            val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
+            LaunchedEffect(templateId) {
+              studioViewModel.ensureTemplateLoaded(templateId)
+            }
+            val template =
+              studioUiState.selectedTemplate ?: TemplateRepository.findById(templateId)
+            val draft = studioUiState.eventDraft
+            if (template != null && draft != null) {
+              EventDetailsScreen(
+                template = template,
+                draft = draft,
+                language = studioUiState.language,
+                onLanguageChange = studioViewModel::setLanguage,
+                onUpdateField = studioViewModel::updateDraftField,
+                onContinueToEditor = {
+                  studioViewModel.applyDraftToEditor()
+                  navController.navigate("$ROUTE_EDITOR_PREFIX/${template.id}") {
+                    launchSingleTop = true
+                  }
+                },
+                onNavigateBack = { navController.popBackStack() },
+              )
+            }
+          }
+
+          composable(
+            route = ROUTE_EDITOR_PATTERN,
+            arguments =
+              listOf(
+                navArgument(ARG_TEMPLATE_ID) {
+                  type = NavType.StringType
+                }
+              ),
+          ) { backStackEntry ->
+            val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
+            LaunchedEffect(templateId) {
+              studioViewModel.ensureTemplateLoaded(templateId)
+            }
+            val template =
+              studioUiState.selectedTemplate ?: TemplateRepository.findById(templateId)
+            if (template != null) {
+              InvitationEditorScreen(
+                template = template,
+                layers = studioUiState.editorLayers.ifEmpty { template.textLayers },
+                activeLayerId = studioUiState.activeLayerId,
+                language = studioUiState.language,
+                savedMessage = studioUiState.lastSavedMessage,
+                onLanguageChange = studioViewModel::setLanguage,
+                onSelectLayer = studioViewModel::selectActiveLayer,
+                onUpdateLayerText = studioViewModel::updateActiveLayerText,
+                onUpdateFontSize = studioViewModel::updateActiveLayerFontSize,
+                onUpdateVerticalPosition = studioViewModel::updateActiveLayerYPosition,
+                onUpdateColor = studioViewModel::updateActiveLayerColor,
+                onUpdateFontStyle = studioViewModel::updateActiveLayerFontStyle,
+                onResetLayerPosition = studioViewModel::resetActiveLayerPosition,
+                onSaveDesign = { studioViewModel.saveCurrentDesign() },
+                onSavedMessageConsumed = studioViewModel::clearSavedMessage,
+                onNavigateBack = { navController.popBackStack() },
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}

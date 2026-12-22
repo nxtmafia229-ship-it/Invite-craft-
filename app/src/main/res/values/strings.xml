@@ -1,0 +1,120 @@
+<resources>
+    <string name="app_name">InviteCraft</string>
+    <string name="studio_tagline">Indian Creative Studio</string>
+    <string name="home_welcome_message">Craft heartfelt invitations for every Indian celebration.</string>
+    <string name="hero_badge">NEW SEASON COLLECTION</string>
+    <string name="hero_headline">Design invitations steeped in warmth &amp; craft</string>
+    <string name="hero_subcopy">Thoughtfully tailored layouts for weddings, festivals, and family milestones.</string>
+    <string name="cta_create_invitation">Create Invitation</string>
+    <string name="section_occasions_title">Browse by Occasion</string>
+    <string name="section_occasions_subtitle">Pick a celebration to explore bespoke card styles</string>
+    <string name="section_recent_designs_title">Recent Designs</string>
+    <string name="recent_designs_empty_title">Your studio desk is clear</string>
+    <string name="recent_designs_empty_subtitle">Start with an occasion or create your first bespoke invitation card in minutes.</string>
+    <string name="cta_create_first_design">Create Your First Design</string>
+
+    <string name="occasion_wedding">Wedding</string>
+    <string name="occasion_wedding_desc">Shaadi, Sangeet &amp; Haldi</string>
+    <string name="occasion_birthday">Birthday</string>
+    <string name="occasion_birthday_desc">Milestones &amp; Firsts</string>
+    <string name="occasion_anniversary">Anniversary</string>
+    <string name="occasion_anniversary_desc">Silver, Golden &amp; More</string>
+    <string name="occasion_festival">Festival</string>
+    <string name="occasion_festival_desc">Diwali, Eid, Holi &amp; Puja</string>
+    <string name="occasion_engagement">Engagement</string>
+    <string name="occasion_engagement_desc">Roka &amp; Ring Ceremony</string>
+    <string name="occasion_baby_shower">Baby Shower</string>
+    <string name="occasion_baby_shower_desc">Godh Bharai &amp; Naming</string>
+    <string name="occasion_custom_event">Custom Event</string>
+    <string name="occasion_custom_event_desc">Griha Pravesh &amp; Gatherings</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_my_designs">My Designs</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="cd_settings_button">Open settings</string>
+    <string name="cd_navigate_back">Navigate back</string>
+    <string name="cd_hero_banner">InviteCraft artisanal stationery studio desk</string>
+    <string name="cd_empty_designs_illustration">Blank invitation card with fountain pen and lotus emblem</string>
+    <string name="cd_brand_emblem">InviteCraft lotus emblem</string>
+    <string name="cd_template_artwork">Invitation background artwork for %1$s</string>
+    <string name="cd_clear_search">Clear search query</string>
+
+    <!-- Styles & Tiers -->
+    <string name="style_all">All</string>
+    <string name="style_traditional">Traditional</string>
+    <string name="style_royal">Royal</string>
+    <string name="style_floral">Floral</string>
+    <string name="style_modern">Modern</string>
+    <string name="style_minimal">Minimal</string>
+    <string name="tier_free">Free</string>
+    <string name="tier_premium">Premium</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hindi">हिन्दी</string>
+
+    <!-- Layer Roles & Font Styles -->
+    <string name="layer_role_eyebrow">Header Tag</string>
+    <string name="layer_role_title">Main Title</string>
+    <string name="layer_role_subtitle">Invitation Note</string>
+    <string name="layer_role_date_time">Date &amp; Time</string>
+    <string name="layer_role_venue">Venue</string>
+    <string name="layer_role_host_note">Host Note</string>
+    <string name="font_editorial_serif">Editorial Serif</string>
+    <string name="font_devanagari_serif">Devanagari Serif</string>
+    <string name="font_modern_sans">Modern Sans</string>
+
+    <!-- Template Gallery -->
+    <string name="gallery_studio_title">%1$s Studio</string>
+    <string name="gallery_subtitle_count">%1$d curated templates · Text fully editable</string>
+    <string name="gallery_search_placeholder">Search templates, styles or motifs…</string>
+    <string name="gallery_empty_title">No templates match your filter</string>
+    <string name="gallery_empty_subtitle">Try clearing the search query or switching to All styles to view the full %1$s collection.</string>
+    <string name="gallery_clear_filters">Reset Filters</string>
+    <string name="gallery_loading_label">Curating %1$s templates…</string>
+
+    <!-- Template Preview -->
+    <string name="preview_title">Template Preview</string>
+    <string name="preview_editable_layers_title">Separate Editable Layers</string>
+    <string name="preview_editable_layers_note">Background artwork stays crisp while every text layer can be customized in English or हिन्दी.</string>
+    <string name="cta_use_template">Use Template</string>
+
+    <!-- Event Details -->
+    <string name="event_details_title">Event Details</string>
+    <string name="event_details_selected_template">Selected Template</string>
+    <string name="event_details_language_label">Card Language / Script</string>
+    <string name="event_details_form_heading">Personalize Your Celebration</string>
+    <string name="event_details_form_sub">Enter details in English or हिन्दी — they flow directly onto the card canvas.</string>
+    <string name="field_eyebrow">Header / Blessing Line</string>
+    <string name="field_title">Celebration Title / Names</string>
+    <string name="field_subtitle">Invitation Message</string>
+    <string name="field_date_time">Date &amp; Time</string>
+    <string name="field_venue">Venue / Address</string>
+    <string name="field_host_note">Host / Family Note</string>
+    <string name="cta_continue_to_editor">Continue to Editor</string>
+
+    <!-- Invitation Editor -->
+    <string name="editor_title">Studio Editor</string>
+    <string name="editor_tap_layer_hint">Tap any text on the card or select a layer below to customize typography, color, and placement.</string>
+    <string name="editor_active_layer">Editing: %1$s</string>
+    <string name="editor_text_label">Layer Text</string>
+    <string name="editor_font_size">Size (%1$d sp)</string>
+    <string name="editor_vertical_pos">Vertical Position</string>
+    <string name="editor_font_style">Typeface</string>
+    <string name="editor_text_color">Ink Color</string>
+    <string name="cta_save_design">Save to My Designs</string>
+    <string name="editor_saved_snackbar">Saved “%1$s” to My Designs</string>
+    <string name="editor_reset_layer">Reset Position</string>
+
+    <!-- My Designs & Settings -->
+    <string name="my_designs_title">My Designs</string>
+    <string name="my_designs_placeholder_title">No saved drafts yet</string>
+    <string name="my_designs_placeholder_body">Your crafted invitation cards will appear neatly organized here once you save a design from the Studio Editor.</string>
+    <string name="my_designs_saved_count">%1$d saved invitation card(s)</string>
+    <string name="my_designs_open_in_editor">Open</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_studio_prefs">Studio Preferences</string>
+    <string name="settings_studio_prefs_sub">Default card aspect ratio is 3:4 portrait with bilingual English &amp; हिन्दी Devanagari typography.</string>
+    <string name="settings_about_title">About InviteCraft</string>
+    <string name="settings_about_sub">India-first creative invitation studio · Version 1.0</string>
+</resources>

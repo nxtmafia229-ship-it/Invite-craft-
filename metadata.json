@@ -1,0 +1,6 @@
+{
+  "name": "InviteCraft",
+  "description": "An India-first invitation card maker for weddings, birthdays, festivals, and special occasions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
