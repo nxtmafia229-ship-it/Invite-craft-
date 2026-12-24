@@ -21,9 +21,10 @@ object DraftJsonCodec {
 
   fun encodeLayers(layers: List<EditableTextLayer>): String {
     val array = JSONArray()
-    layers.forEach { layer ->
+    layers.forEachIndexed { index, layer ->
       val obj =
         JSONObject().apply {
+          put("orderIndex", index)
           put("id", layer.id)
           put("role", layer.role.name)
           put("textEn", layer.textEn)
@@ -35,6 +36,8 @@ object DraftJsonCodec {
           put("fontStyle", layer.fontStyle.name)
           put("textAlign", layer.textAlign.toString())
           put("maxWidthFraction", layer.maxWidthFraction.toDouble())
+          put("isBold", layer.isBold)
+          put("isItalic", layer.isItalic)
         }
       array.put(obj)
     }
@@ -49,57 +52,76 @@ object DraftJsonCodec {
     return try {
       val array = JSONArray(layersJson)
       if (array.length() == 0) return fallbackLayers
-      buildList {
-        for (i in 0 until array.length()) {
-          val obj = array.optJSONObject(i) ?: continue
-          val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
-          val fallback = fallbackLayers.firstOrNull { it.id == id }
-          val role =
-            runCatching { TextLayerRole.valueOf(obj.optString("role")) }
-              .getOrElse { fallback?.role ?: TextLayerRole.TITLE }
-          val fontStyle =
-            runCatching { TemplateFontStyle.valueOf(obj.optString("fontStyle")) }
-              .getOrElse { fallback?.fontStyle ?: TemplateFontStyle.MODERN_SANS }
-          val textAlign =
-            when (obj.optString("textAlign")) {
-              "Left",
-              "Start" -> TextAlign.Start
-              "Right",
-              "End" -> TextAlign.End
-              else -> fallback?.textAlign ?: TextAlign.Center
-            }
-          val colorArgb =
-            if (obj.has("textColorArgb")) {
-              obj.optInt("textColorArgb")
-            } else {
-              (fallback?.textColor ?: Color.Black).toArgb()
-            }
+      val decodedPairs =
+        buildList {
+          for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val orderIndex = if (obj.has("orderIndex")) obj.optInt("orderIndex", i) else i
+            val fallback = fallbackLayers.firstOrNull { it.id == id }
+            val role =
+              runCatching { TextLayerRole.valueOf(obj.optString("role")) }
+                .getOrElse { fallback?.role ?: TextLayerRole.TITLE }
+            val fontStyle =
+              runCatching { TemplateFontStyle.valueOf(obj.optString("fontStyle")) }
+                .getOrElse { fallback?.fontStyle ?: TemplateFontStyle.MODERN_SANS }
+            val textAlign =
+              when (obj.optString("textAlign")) {
+                "Left",
+                "Start" -> TextAlign.Start
+                "Right",
+                "End" -> TextAlign.End
+                "Center" -> TextAlign.Center
+                else -> fallback?.textAlign ?: TextAlign.Center
+              }
+            val colorArgb =
+              if (obj.has("textColorArgb")) {
+                obj.optInt("textColorArgb")
+              } else {
+                (fallback?.textColor ?: Color.Black).toArgb()
+              }
+            val isBold =
+              if (obj.has("isBold")) {
+                obj.optBoolean("isBold")
+              } else {
+                fallback?.isBold ?: role.defaultBold
+              }
+            val isItalic =
+              if (obj.has("isItalic")) {
+                obj.optBoolean("isItalic")
+              } else {
+                fallback?.isItalic ?: false
+              }
 
-          add(
-            EditableTextLayer(
-              id = id,
-              role = role,
-              textEn = obj.optString("textEn", fallback?.textEn.orEmpty()),
-              textHi = obj.optString("textHi", fallback?.textHi.orEmpty()),
-              xFraction =
-                obj.optDouble("xFraction", (fallback?.xFraction ?: 0.5f).toDouble()).toFloat(),
-              yFraction =
-                obj.optDouble("yFraction", (fallback?.yFraction ?: 0.5f).toDouble()).toFloat(),
-              textColor = Color(colorArgb),
-              fontSizeSp =
-                obj.optDouble("fontSizeSp", (fallback?.fontSizeSp ?: 14f).toDouble()).toFloat(),
-              fontStyle = fontStyle,
-              textAlign = textAlign,
-              maxWidthFraction =
-                obj.optDouble(
-                    "maxWidthFraction",
-                    (fallback?.maxWidthFraction ?: 0.78f).toDouble(),
-                  )
-                  .toFloat(),
+            add(
+              orderIndex to
+                EditableTextLayer(
+                  id = id,
+                  role = role,
+                  textEn = obj.optString("textEn", fallback?.textEn.orEmpty()),
+                  textHi = obj.optString("textHi", fallback?.textHi.orEmpty()),
+                  xFraction =
+                    obj.optDouble("xFraction", (fallback?.xFraction ?: 0.5f).toDouble()).toFloat(),
+                  yFraction =
+                    obj.optDouble("yFraction", (fallback?.yFraction ?: 0.5f).toDouble()).toFloat(),
+                  textColor = Color(colorArgb),
+                  fontSizeSp =
+                    obj.optDouble("fontSizeSp", (fallback?.fontSizeSp ?: 14f).toDouble()).toFloat(),
+                  fontStyle = fontStyle,
+                  textAlign = textAlign,
+                  maxWidthFraction =
+                    obj.optDouble(
+                        "maxWidthFraction",
+                        (fallback?.maxWidthFraction ?: 0.78f).toDouble(),
+                      )
+                      .toFloat(),
+                  isBold = isBold,
+                  isItalic = isItalic,
+                ),
             )
-          )
+          }
         }
-      }.ifEmpty { fallbackLayers }
+      decodedPairs.sortedBy { it.first }.map { it.second }.ifEmpty { fallbackLayers }
     } catch (_: Exception) {
       fallbackLayers
     }
@@ -135,6 +157,10 @@ object DraftJsonCodec {
       layers = restoredLayers,
       createdAtMillis = entity.createdAtMillis,
       updatedAtMillis = entity.updatedAtMillis,
+      eventDateMillis = entity.eventDateMillis,
+      eventHour = entity.eventHour,
+      eventMinute = entity.eventMinute,
+      use24HourFormat = entity.use24HourFormat,
     )
   }
 

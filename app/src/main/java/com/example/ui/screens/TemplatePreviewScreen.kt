@@ -175,6 +175,7 @@ fun TemplatePreviewScreen(
               textLayers = template.textLayers,
               language = language,
               cornerRadiusDp = 22,
+              maxLinesPerLayer = Int.MAX_VALUE,
               modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
             )
           }
@@ -200,6 +201,7 @@ fun TemplatePreviewScreen(
             textLayers = template.textLayers,
             language = language,
             cornerRadiusDp = 22,
+            maxLinesPerLayer = Int.MAX_VALUE,
             modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(0.92f),
           )
 

@@ -105,11 +105,11 @@ fun LanguageSwitchPill(
           color =
             if (selected) MaterialTheme.colorScheme.primary
             else androidx.compose.ui.graphics.Color.Transparent,
-          modifier = Modifier.heightIn(min = 38.dp).testTag(tag),
+          modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
         ) {
           Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
           ) {
             Text(
               text = if (lang == TemplateLanguage.ENGLISH) "EN" else "हिन्दी",

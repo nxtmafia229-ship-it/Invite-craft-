@@ -1,10 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,21 +15,25 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,12 +46,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -56,51 +58,42 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import com.example.R
 import com.example.export.ExportFormat
 import com.example.model.EditableTextLayer
 import com.example.model.InvitationTemplate
 import com.example.model.TemplateFontStyle
 import com.example.model.TemplateLanguage
+import com.example.model.TextLayerRole
+import com.example.ui.components.FloatingTypographyToolbar
+import com.example.ui.components.InkColorPickerSheet
 import com.example.ui.components.InvitationCardCanvas
 import com.example.ui.components.LanguageSwitchPill
+import com.example.ui.components.StudioDatePickerDialog
+import com.example.ui.components.StudioTimePickerDialog
 import com.example.ui.studio.EditorStatusFeedback
-import com.example.ui.theme.AntiqueGold
-import com.example.ui.theme.AntiqueGoldBright
-import com.example.ui.theme.CharcoalInk
-import com.example.ui.theme.DeepMaroonInk
-import com.example.ui.theme.ForestEmeraldInk
-import com.example.ui.theme.IvoryPrintInk
-import com.example.ui.theme.MidnightIndigoInk
 import com.example.ui.theme.NotoSansDevanagariFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
-import com.example.ui.theme.RoyalPlum
 import com.example.ui.theme.containsDevanagari
-import kotlin.math.roundToInt
-
-private val EditorColorSwatches =
-  listOf(
-    CharcoalInk,
-    RoyalPlum,
-    AntiqueGold,
-    AntiqueGoldBright,
-    IvoryPrintInk,
-    DeepMaroonInk,
-    ForestEmeraldInk,
-    MidnightIndigoInk,
-  )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,18 +102,41 @@ fun InvitationEditorScreen(
   layers: List<EditableTextLayer>,
   activeLayerId: String?,
   language: TemplateLanguage,
+  recentColors: List<Color>,
+  canUndo: Boolean,
+  canRedo: Boolean,
   exportFormat: ExportFormat,
   isExporting: Boolean,
   isSharing: Boolean,
   statusFeedback: EditorStatusFeedback?,
+  eventDateMillis: Long? = null,
+  eventHour: Int? = null,
+  eventMinute: Int? = null,
+  use24HourFormat: Boolean = false,
   onLanguageChange: (TemplateLanguage) -> Unit,
-  onSelectLayer: (String) -> Unit,
-  onUpdateLayerText: (String) -> Unit,
-  onUpdateFontSize: (Float) -> Unit,
-  onUpdateVerticalPosition: (Float) -> Unit,
+  onSelectLayer: (String?) -> Unit,
+  onBeginDragLayer: (String) -> Unit,
+  onDragLayerToFraction: (String, Float, Float) -> Unit,
+  onBeginPinchResize: () -> Unit,
+  onPinchResizeFactor: (Float) -> Unit,
+  onUpdateLayerText: (String, String) -> Unit,
+  onUpdateEventDateTime: (
+    eventDateMillis: Long?,
+    eventHour: Int?,
+    eventMinute: Int?,
+    use24HourFormat: Boolean,
+  ) -> Unit = { _, _, _, _ -> },
+  onStepFontSize: (Float) -> Unit,
   onUpdateColor: (Color) -> Unit,
   onUpdateFontStyle: (TemplateFontStyle) -> Unit,
+  onToggleBold: () -> Unit,
+  onToggleItalic: () -> Unit,
+  onUpdateAlign: (TextAlign) -> Unit,
+  onBringForward: () -> Unit,
+  onSendBackward: () -> Unit,
   onResetLayerPosition: () -> Unit,
+  onUndo: () -> Unit,
+  onRedo: () -> Unit,
   onSelectExportFormat: (ExportFormat) -> Unit,
   onSaveDesign: () -> Unit,
   onExportImage: () -> Unit,
@@ -132,6 +148,11 @@ fun InvitationEditorScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   val savedBannerTemplate = stringResource(R.string.editor_saved_snackbar)
   val exportSuccessTemplate = stringResource(R.string.editor_export_success)
+
+  var editingTextLayerId by remember { mutableStateOf<String?>(null) }
+  var showColorPicker by remember { mutableStateOf(false) }
+  var showDatePicker by remember { mutableStateOf(false) }
+  var showTimePicker by remember { mutableStateOf(false) }
 
   LaunchedEffect(statusFeedback) {
     when (statusFeedback) {
@@ -153,8 +174,11 @@ fun InvitationEditorScreen(
     }
   }
 
-  val activeLayer = layers.firstOrNull { it.id == activeLayerId } ?: layers.firstOrNull()
+  val activeLayerIndex = layers.indexOfFirst { it.id == activeLayerId }
+  val activeLayer = if (activeLayerIndex >= 0) layers[activeLayerIndex] else null
   val isBusy = isExporting || isSharing
+  val templateDisplayName =
+    if (language == TemplateLanguage.HINDI) template.nameHi else template.name
 
   Scaffold(
     modifier = modifier.fillMaxSize(),
@@ -162,46 +186,108 @@ fun InvitationEditorScreen(
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     topBar = {
-      TopAppBar(
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        title = {
+      Column {
+        TopAppBar(
+          windowInsets = WindowInsets(0, 0, 0, 0),
+          title = {
+            Column(modifier = Modifier.fillMaxWidth().padding(end = 6.dp)) {
+              Text(
+                text = stringResource(R.string.editor_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("editor_header_title"),
+              )
+              Text(
+                text = templateDisplayName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily =
+                  if (language == TemplateLanguage.HINDI) NotoSansDevanagariFontFamily
+                  else MaterialTheme.typography.bodySmall.fontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("editor_header_subtitle"),
+              )
+            }
+          },
+          navigationIcon = {
+            IconButton(
+              onClick = onNavigateBack,
+              modifier = Modifier.testTag("editor_back_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.cd_navigate_back),
+                tint = MaterialTheme.colorScheme.onBackground,
+              )
+            }
+          },
+          actions = {
+            LanguageSwitchPill(
+              selectedLanguage = language,
+              onLanguageChange = onLanguageChange,
+              modifier = Modifier.padding(end = 10.dp),
+            )
+          },
+          colors =
+            TopAppBarDefaults.topAppBarColors(
+              containerColor = MaterialTheme.colorScheme.background,
+            ),
+        )
+
+        // Dedicated Studio Command Strip keeps Undo/Redo immediately reachable
+        // without crowding the header title and subtitle on compact phones.
+        Surface(
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
           Column {
-            Text(
-              text = stringResource(R.string.editor_title),
-              style = MaterialTheme.typography.titleLarge,
-              color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-              text = template.name,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = 14.dp, vertical = 2.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = stringResource(R.string.editor_canvas_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+              )
+
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                  onClick = onUndo,
+                  enabled = canUndo,
+                  modifier = Modifier.testTag("editor_undo_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = stringResource(R.string.editor_undo_cd),
+                  )
+                }
+                IconButton(
+                  onClick = onRedo,
+                  enabled = canRedo,
+                  modifier = Modifier.testTag("editor_redo_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Redo,
+                    contentDescription = stringResource(R.string.editor_redo_cd),
+                  )
+                }
+              }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
           }
-        },
-        navigationIcon = {
-          IconButton(
-            onClick = onNavigateBack,
-            modifier = Modifier.testTag("editor_back_button"),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-              contentDescription = stringResource(R.string.cd_navigate_back),
-              tint = MaterialTheme.colorScheme.onBackground,
-            )
-          }
-        },
-        actions = {
-          LanguageSwitchPill(
-            selectedLanguage = language,
-            onLanguageChange = onLanguageChange,
-            modifier = Modifier.padding(end = 12.dp),
-          )
-        },
-        colors =
-          TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-          ),
-      )
+        }
+      }
     },
     bottomBar = {
       EditorActionBottomBar(
@@ -218,16 +304,20 @@ fun InvitationEditorScreen(
   ) { innerPadding ->
     BoxWithConstraints(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
-      contentAlignment = Alignment.TopCenter,
+      contentAlignment = Alignment.Center,
     ) {
-      val isWide = maxWidth >= 760.dp
+      val fontScale = LocalDensity.current.fontScale
+      val stageWidth = maxWidth
+      val stageHeight = maxHeight
+      val isWide = stageWidth >= 760.dp
+      val isCompactHeight = stageHeight < 340.dp || (stageHeight < 440.dp && fontScale >= 1.25f)
 
       if (isWide) {
         Row(
           modifier =
             Modifier.fillMaxSize()
               .widthIn(max = 1040.dp)
-              .padding(horizontal = 24.dp, vertical = 16.dp),
+              .padding(horizontal = 24.dp, vertical = 12.dp),
           horizontalArrangement = Arrangement.spacedBy(24.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -235,74 +325,418 @@ fun InvitationEditorScreen(
             contentAlignment = Alignment.Center,
             modifier = Modifier.weight(1f),
           ) {
+            val wideCardWidth =
+              min(stageWidth * 0.44f, (stageHeight - 24.dp) * 0.75f).coerceAtLeast(200.dp)
             InvitationCardCanvas(
               template = template,
               textLayers = layers,
               language = language,
               selectedLayerId = activeLayer?.id,
               onLayerClick = { onSelectLayer(it.id) },
+              onLayerDoubleTap = {
+                onSelectLayer(it.id)
+                editingTextLayerId = it.id
+              },
+              onCanvasBackgroundTap = { onSelectLayer(null) },
+              onLayerDragStart = onBeginDragLayer,
+              onLayerDragToFraction = onDragLayerToFraction,
+              onPinchResizeStart = onBeginPinchResize,
+              onPinchResizeFactor = onPinchResizeFactor,
+              showManipulationHandles = true,
               cornerRadiusDp = 20,
-              modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+              maxLinesPerLayer = Int.MAX_VALUE,
+              modifier = Modifier.width(min(wideCardWidth, 390.dp)),
             )
           }
 
           Column(
-            modifier = Modifier.weight(1.1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            EditorControlsSection(
-              layers = layers,
+            EditorContextualToolbarSlot(
               activeLayer = activeLayer,
-              language = language,
-              onSelectLayer = onSelectLayer,
-              onUpdateLayerText = onUpdateLayerText,
-              onUpdateFontSize = onUpdateFontSize,
-              onUpdateVerticalPosition = onUpdateVerticalPosition,
-              onUpdateColor = onUpdateColor,
+              activeLayerIndex = activeLayerIndex,
+              layersCount = layers.size,
+              onEditTextClick = { selected -> editingTextLayerId = selected.id },
               onUpdateFontStyle = onUpdateFontStyle,
+              onStepFontSize = onStepFontSize,
+              onToggleBold = onToggleBold,
+              onToggleItalic = onToggleItalic,
+              onUpdateAlign = onUpdateAlign,
+              onOpenColorPicker = { showColorPicker = true },
+              onBringForward = onBringForward,
+              onSendBackward = onSendBackward,
               onResetLayerPosition = onResetLayerPosition,
+              onPickDateClick = { showDatePicker = true },
+              onPickTimeClick = { showTimePicker = true },
             )
           }
         }
-      } else {
+      } else if (isCompactHeight) {
         Column(
           modifier =
             Modifier.fillMaxSize()
               .verticalScroll(rememberScrollState())
-              .padding(horizontal = 20.dp, vertical = 12.dp),
+              .padding(horizontal = 16.dp, vertical = 10.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Text(
-            text = stringResource(R.string.editor_tap_layer_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-          )
-
           InvitationCardCanvas(
             template = template,
             textLayers = layers,
             language = language,
             selectedLayerId = activeLayer?.id,
             onLayerClick = { onSelectLayer(it.id) },
+            onLayerDoubleTap = {
+              onSelectLayer(it.id)
+              editingTextLayerId = it.id
+            },
+            onCanvasBackgroundTap = { onSelectLayer(null) },
+            onLayerDragStart = onBeginDragLayer,
+            onLayerDragToFraction = onDragLayerToFraction,
+            onPinchResizeStart = onBeginPinchResize,
+            onPinchResizeFactor = onPinchResizeFactor,
+            showManipulationHandles = true,
             cornerRadiusDp = 20,
-            modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(0.86f),
+            maxLinesPerLayer = Int.MAX_VALUE,
+            modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.76f),
           )
 
-          EditorControlsSection(
-            layers = layers,
+          EditorContextualToolbarSlot(
             activeLayer = activeLayer,
-            language = language,
-            onSelectLayer = onSelectLayer,
-            onUpdateLayerText = onUpdateLayerText,
-            onUpdateFontSize = onUpdateFontSize,
-            onUpdateVerticalPosition = onUpdateVerticalPosition,
-            onUpdateColor = onUpdateColor,
+            activeLayerIndex = activeLayerIndex,
+            layersCount = layers.size,
+            onEditTextClick = { selected -> editingTextLayerId = selected.id },
             onUpdateFontStyle = onUpdateFontStyle,
+            onStepFontSize = onStepFontSize,
+            onToggleBold = onToggleBold,
+            onToggleItalic = onToggleItalic,
+            onUpdateAlign = onUpdateAlign,
+            onOpenColorPicker = { showColorPicker = true },
+            onBringForward = onBringForward,
+            onSendBackward = onSendBackward,
             onResetLayerPosition = onResetLayerPosition,
+            onPickDateClick = { showDatePicker = true },
+            onPickTimeClick = { showTimePicker = true },
             modifier = Modifier.widthIn(max = 560.dp),
           )
+        }
+      } else {
+        // Standard portrait stage: centered proportionally scaled 3:4 canvas + docked contextual toolbar
+        val reservedToolbarHeight = 148.dp
+        val maxCanvasHeight = (maxHeight - reservedToolbarHeight - 20.dp).coerceAtLeast(220.dp)
+        val proportionalWidth = min(maxWidth - 32.dp, maxCanvasHeight * 0.75f)
+        val clampedCardWidth: Dp = min(proportionalWidth, 380.dp).coerceAtLeast(180.dp)
+
+        Column(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(horizontal = 16.dp, vertical = 8.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+          ) {
+            InvitationCardCanvas(
+              template = template,
+              textLayers = layers,
+              language = language,
+              selectedLayerId = activeLayer?.id,
+              onLayerClick = { onSelectLayer(it.id) },
+              onLayerDoubleTap = {
+                onSelectLayer(it.id)
+                editingTextLayerId = it.id
+              },
+              onCanvasBackgroundTap = { onSelectLayer(null) },
+              onLayerDragStart = onBeginDragLayer,
+              onLayerDragToFraction = onDragLayerToFraction,
+              onPinchResizeStart = onBeginPinchResize,
+              onPinchResizeFactor = onPinchResizeFactor,
+              showManipulationHandles = true,
+              cornerRadiusDp = 20,
+              maxLinesPerLayer = Int.MAX_VALUE,
+              modifier = Modifier.width(clampedCardWidth),
+            )
+          }
+
+          EditorContextualToolbarSlot(
+            activeLayer = activeLayer,
+            activeLayerIndex = activeLayerIndex,
+            layersCount = layers.size,
+            onEditTextClick = { selected -> editingTextLayerId = selected.id },
+            onUpdateFontStyle = onUpdateFontStyle,
+            onStepFontSize = onStepFontSize,
+            onToggleBold = onToggleBold,
+            onToggleItalic = onToggleItalic,
+            onUpdateAlign = onUpdateAlign,
+            onOpenColorPicker = { showColorPicker = true },
+            onBringForward = onBringForward,
+            onSendBackward = onSendBackward,
+            onResetLayerPosition = onResetLayerPosition,
+            onPickDateClick = { showDatePicker = true },
+            onPickTimeClick = { showTimePicker = true },
+            modifier = Modifier.widthIn(max = 560.dp).padding(top = 8.dp, bottom = 2.dp),
+          )
+        }
+      }
+    }
+  }
+
+  val targetEditLayer = layers.firstOrNull { it.id == editingTextLayerId }
+  if (targetEditLayer != null) {
+    TextLayerEditDialog(
+      layer = targetEditLayer,
+      language = language,
+      onPickDateClick =
+        if (targetEditLayer.role == TextLayerRole.DATE_TIME) {
+          {
+            editingTextLayerId = null
+            showDatePicker = true
+          }
+        } else {
+          null
+        },
+      onPickTimeClick =
+        if (targetEditLayer.role == TextLayerRole.DATE_TIME) {
+          {
+            editingTextLayerId = null
+            showTimePicker = true
+          }
+        } else {
+          null
+        },
+      onConfirm = { newText ->
+        onUpdateLayerText(targetEditLayer.id, newText)
+        editingTextLayerId = null
+      },
+      onDismiss = { editingTextLayerId = null },
+    )
+  }
+
+  if (showColorPicker && activeLayer != null) {
+    InkColorPickerSheet(
+      currentColor = activeLayer.textColor,
+      recentColors = recentColors,
+      onColorSelected = onUpdateColor,
+      onDismiss = { showColorPicker = false },
+    )
+  }
+
+  if (showDatePicker) {
+    StudioDatePickerDialog(
+      initialDateMillis = eventDateMillis,
+      onConfirmDate = { chosenMillis ->
+        onUpdateEventDateTime(chosenMillis, eventHour, eventMinute, use24HourFormat)
+      },
+      onDismiss = { showDatePicker = false },
+    )
+  }
+
+  if (showTimePicker) {
+    StudioTimePickerDialog(
+      initialHour = eventHour,
+      initialMinute = eventMinute,
+      is24Hour = use24HourFormat,
+      onConfirmTime = { hour, minute ->
+        onUpdateEventDateTime(eventDateMillis, hour, minute, use24HourFormat)
+      },
+      onDismiss = { showTimePicker = false },
+    )
+  }
+}
+
+@Composable
+private fun EditorContextualToolbarSlot(
+  activeLayer: EditableTextLayer?,
+  activeLayerIndex: Int,
+  layersCount: Int,
+  onEditTextClick: (EditableTextLayer) -> Unit,
+  onUpdateFontStyle: (TemplateFontStyle) -> Unit,
+  onStepFontSize: (Float) -> Unit,
+  onToggleBold: () -> Unit,
+  onToggleItalic: () -> Unit,
+  onUpdateAlign: (TextAlign) -> Unit,
+  onOpenColorPicker: () -> Unit,
+  onBringForward: () -> Unit,
+  onSendBackward: () -> Unit,
+  onResetLayerPosition: () -> Unit,
+  onPickDateClick: () -> Unit,
+  onPickTimeClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(modifier = modifier.fillMaxWidth()) {
+    AnimatedVisibility(
+      visible = activeLayer != null,
+      enter = fadeIn(),
+      exit = fadeOut(),
+    ) {
+      activeLayer?.let { selected ->
+        FloatingTypographyToolbar(
+          activeLayer = selected,
+          canBringForward = activeLayerIndex in 0 until (layersCount - 1),
+          canSendBackward = activeLayerIndex > 0,
+          onEditTextClick = { onEditTextClick(selected) },
+          onSelectFontStyle = onUpdateFontStyle,
+          onDecreaseFontSize = { onStepFontSize(-2f) },
+          onIncreaseFontSize = { onStepFontSize(2f) },
+          onToggleBold = onToggleBold,
+          onToggleItalic = onToggleItalic,
+          onSelectAlign = onUpdateAlign,
+          onOpenColorPicker = onOpenColorPicker,
+          onBringForward = onBringForward,
+          onSendBackward = onSendBackward,
+          onResetPosition = onResetLayerPosition,
+          onPickDateClick = onPickDateClick,
+          onPickTimeClick = onPickTimeClick,
+        )
+      }
+    }
+
+    AnimatedVisibility(
+      visible = activeLayer == null,
+      enter = fadeIn(),
+      exit = fadeOut(),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("editor_no_selection_card"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.TouchApp,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = stringResource(R.string.editor_no_selection_prompt),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TextLayerEditDialog(
+  layer: EditableTextLayer,
+  language: TemplateLanguage,
+  onPickDateClick: (() -> Unit)? = null,
+  onPickTimeClick: (() -> Unit)? = null,
+  onConfirm: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  var draftText by
+    remember(layer.id, language) {
+      mutableStateOf(layer.textFor(language))
+    }
+  val textFamily =
+    if (containsDevanagari(draftText)) NotoSansDevanagariFontFamily
+    else PlusJakartaSansFontFamily
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .navigationBarsPadding()
+          .imePadding()
+          .padding(horizontal = 20.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Text(
+        text =
+          stringResource(
+            R.string.editor_edit_text_title,
+            stringResource(layer.role.labelRes),
+          ),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+
+      if (onPickDateClick != null && onPickTimeClick != null) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedButton(
+            onClick = onPickDateClick,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sheet_pick_date_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.CalendarMonth,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.editor_pick_date_short))
+          }
+          OutlinedButton(
+            onClick = onPickTimeClick,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sheet_pick_time_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Schedule,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.editor_pick_time_short))
+          }
+        }
+      }
+
+      OutlinedTextField(
+        value = draftText,
+        onValueChange = { draftText = it },
+        label = { Text(stringResource(R.string.editor_text_label)) },
+        textStyle = LocalTextStyle.current.copy(fontFamily = textFamily),
+        maxLines = 4,
+        shape = RoundedCornerShape(14.dp),
+        colors =
+          OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+          ),
+        modifier = Modifier.fillMaxWidth().testTag("editor_text_input"),
+      )
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("dismiss_layer_text_button"),
+        ) {
+          Text(stringResource(R.string.action_cancel))
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Button(
+          onClick = { onConfirm(draftText) },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_layer_text_button"),
+        ) {
+          Text(stringResource(R.string.action_apply))
         }
       }
     }
@@ -320,12 +754,14 @@ private fun EditorActionBottomBar(
   onExportImage: () -> Unit,
   onShareInvitation: () -> Unit,
 ) {
+  val fontScale = LocalDensity.current.fontScale
+
   Surface(
     color = MaterialTheme.colorScheme.surface,
     tonalElevation = 2.dp,
     shadowElevation = 6.dp,
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       if (isBusy) {
         LinearProgressIndicator(
@@ -334,10 +770,12 @@ private fun EditorActionBottomBar(
         )
       }
 
-      Box(
+      BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxWidth(),
       ) {
+        val singleRowActionsFit = maxWidth >= 500.dp && fontScale < 1.15f
+
         Column(
           modifier =
             Modifier.fillMaxWidth()
@@ -345,146 +783,102 @@ private fun EditorActionBottomBar(
               .padding(horizontal = 16.dp, vertical = 10.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text =
-                when {
-                  isExporting -> stringResource(R.string.editor_exporting_progress)
-                  isSharing -> stringResource(R.string.editor_sharing_progress)
-                  else -> stringResource(R.string.editor_export_format_label)
-                },
-              style = MaterialTheme.typography.labelMedium,
-              color =
-                if (isBusy) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
-            )
-
+          if (singleRowActionsFit) {
+            // Wide layout: Format selector strip + 3 full-width action buttons in one row
             Row(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              ExportFormat.entries.forEach { format ->
-                val selected = format == exportFormat
-                val labelRes =
-                  if (format == ExportFormat.PNG) R.string.format_png else R.string.format_jpg
-                FilterChip(
-                  selected = selected,
-                  onClick = { onSelectExportFormat(format) },
-                  enabled = !isBusy,
-                  label = {
-                    Text(
-                      text = stringResource(labelRes),
-                      style = MaterialTheme.typography.labelMedium,
-                    )
+              Text(
+                text =
+                  when {
+                    isExporting -> stringResource(R.string.editor_exporting_progress)
+                    isSharing -> stringResource(R.string.editor_sharing_progress)
+                    else -> stringResource(R.string.editor_export_format_label)
                   },
-                  shape = RoundedCornerShape(50),
-                  colors =
-                    FilterChipDefaults.filterChipColors(
-                      selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                      selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                  modifier =
-                    Modifier.heightIn(min = 48.dp)
-                      .testTag("format_chip_${format.name.lowercase()}"),
-                )
-              }
-            }
-          }
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            OutlinedButton(
-              onClick = onSaveDesign,
-              shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-              modifier =
-                Modifier.weight(1.05f)
-                  .heightIn(min = 48.dp)
-                  .testTag("save_design_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.BookmarkAdded,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = stringResource(R.string.cta_save_design),
                 style = MaterialTheme.typography.labelMedium,
+                color =
+                  if (isBusy) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+
+              FormatChipsRow(
+                exportFormat = exportFormat,
+                isBusy = isBusy,
+                onSelectExportFormat = onSelectExportFormat,
               )
             }
 
-            Button(
-              onClick = onExportImage,
-              enabled = !isBusy,
-              shape = RoundedCornerShape(14.dp),
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = MaterialTheme.colorScheme.primary,
-                  contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-              modifier =
-                Modifier.weight(1.2f)
-                  .heightIn(min = 48.dp)
-                  .testTag("export_image_button"),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
+              SaveDraftButton(
+                onClick = onSaveDesign,
+                modifier = Modifier.weight(1f),
               )
-              Spacer(modifier = Modifier.width(6.dp))
+              ExportImageButton(
+                enabled = !isBusy,
+                onClick = onExportImage,
+                modifier = Modifier.weight(1f),
+              )
+              ShareInvitationButton(
+                enabled = !isBusy,
+                onClick = onShareInvitation,
+                modifier = Modifier.weight(0.85f),
+              )
+            }
+          } else {
+            // Standard & compact phones: Format chips + Share in Row 1, spacious Save Draft + Export Image in Row 2
+            // Guarantees full untruncated labels ("Save Draft", "Export Image", "Share") on 360dp+ & large font scales.
+            if (isBusy) {
               Text(
-                text = stringResource(R.string.cta_export_image),
+                text =
+                  if (isExporting) stringResource(R.string.editor_exporting_progress)
+                  else stringResource(R.string.editor_sharing_progress),
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.primary,
               )
             }
 
-            FilledTonalButton(
-              onClick = onShareInvitation,
-              enabled = !isBusy,
-              shape = RoundedCornerShape(14.dp),
-              colors =
-                ButtonDefaults.filledTonalButtonColors(
-                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-              modifier =
-                Modifier.weight(0.9f)
-                  .heightIn(min = 48.dp)
-                  .testTag("share_invitation_button"),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Share,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
+              FormatChipsRow(
+                exportFormat = exportFormat,
+                isBusy = isBusy,
+                onSelectExportFormat = onSelectExportFormat,
               )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = stringResource(R.string.cta_share_invitation),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
+
+              Spacer(modifier = Modifier.width(8.dp))
+
+              ShareInvitationButton(
+                enabled = !isBusy,
+                onClick = onShareInvitation,
+                modifier = Modifier.weight(1f, fill = false).widthIn(min = 104.dp),
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              SaveDraftButton(
+                onClick = onSaveDesign,
+                modifier = Modifier.weight(1f),
+              )
+              ExportImageButton(
+                enabled = !isBusy,
+                onClick = onExportImage,
+                modifier = Modifier.weight(1f),
               )
             }
           }
@@ -495,219 +889,135 @@ private fun EditorActionBottomBar(
 }
 
 @Composable
-private fun EditorControlsSection(
-  layers: List<EditableTextLayer>,
-  activeLayer: EditableTextLayer?,
-  language: TemplateLanguage,
-  onSelectLayer: (String) -> Unit,
-  onUpdateLayerText: (String) -> Unit,
-  onUpdateFontSize: (Float) -> Unit,
-  onUpdateVerticalPosition: (Float) -> Unit,
-  onUpdateColor: (Color) -> Unit,
-  onUpdateFontStyle: (TemplateFontStyle) -> Unit,
-  onResetLayerPosition: () -> Unit,
+private fun FormatChipsRow(
+  exportFormat: ExportFormat,
+  isBusy: Boolean,
+  onSelectExportFormat: (ExportFormat) -> Unit,
+) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    ExportFormat.entries.forEach { format ->
+      val selected = format == exportFormat
+      val labelRes =
+        if (format == ExportFormat.PNG) R.string.format_png else R.string.format_jpg
+      FilterChip(
+        selected = selected,
+        onClick = { onSelectExportFormat(format) },
+        enabled = !isBusy,
+        label = {
+          Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+          )
+        },
+        shape = RoundedCornerShape(50),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+          ),
+        modifier =
+          Modifier.heightIn(min = 48.dp)
+            .testTag("format_chip_${format.name.lowercase()}"),
+      )
+    }
+  }
+}
+
+@Composable
+private fun SaveDraftButton(
+  onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+  OutlinedButton(
+    onClick = onClick,
+    shape = RoundedCornerShape(14.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    modifier = modifier.heightIn(min = 48.dp).testTag("save_design_button"),
   ) {
-    // Layer Selector Chips
-    Row(
-      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      layers.forEach { layer ->
-        val selected = layer.id == activeLayer?.id
-        FilterChip(
-          selected = selected,
-          onClick = { onSelectLayer(layer.id) },
-          label = {
-            Text(
-              text = stringResource(layer.role.labelRes),
-              style = MaterialTheme.typography.labelMedium,
-            )
-          },
-          shape = RoundedCornerShape(50),
-          colors =
-            FilterChipDefaults.filterChipColors(
-              selectedContainerColor = MaterialTheme.colorScheme.primary,
-              selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-          modifier = Modifier.heightIn(min = 48.dp).testTag("editor_chip_${layer.id}"),
-        )
-      }
-    }
+    Icon(
+      imageVector = Icons.Rounded.BookmarkAdded,
+      contentDescription = null,
+      modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(
+      text = stringResource(R.string.cta_save_design),
+      style = MaterialTheme.typography.labelLarge,
+      maxLines = 2,
+      textAlign = TextAlign.Center,
+    )
+  }
+}
 
-    if (activeLayer != null) {
-      val layerText = activeLayer.textFor(language)
-      val activeRoleLabel = stringResource(activeLayer.role.labelRes)
-      val textFamily =
-        if (containsDevanagari(layerText)) NotoSansDevanagariFontFamily
-        else PlusJakartaSansFontFamily
+@Composable
+private fun ExportImageButton(
+  enabled: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Button(
+    onClick = onClick,
+    enabled = enabled,
+    shape = RoundedCornerShape(14.dp),
+    colors =
+      ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+      ),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    modifier = modifier.heightIn(min = 48.dp).testTag("export_image_button"),
+  ) {
+    Icon(
+      imageVector = Icons.Rounded.Download,
+      contentDescription = null,
+      modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(
+      text = stringResource(R.string.cta_export_image),
+      style = MaterialTheme.typography.labelLarge,
+      maxLines = 2,
+      textAlign = TextAlign.Center,
+    )
+  }
+}
 
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(
-          modifier = Modifier.padding(16.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = stringResource(R.string.editor_active_layer, activeRoleLabel),
-              style = MaterialTheme.typography.titleSmall,
-              color = MaterialTheme.colorScheme.primary,
-            )
-            TextButton(
-              onClick = onResetLayerPosition,
-              modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = stringResource(R.string.editor_reset_layer),
-                style = MaterialTheme.typography.labelMedium,
-              )
-            }
-          }
-
-          OutlinedTextField(
-            value = layerText,
-            onValueChange = onUpdateLayerText,
-            label = { Text(stringResource(R.string.editor_text_label)) },
-            textStyle = LocalTextStyle.current.copy(fontFamily = textFamily),
-            shape = RoundedCornerShape(14.dp),
-            colors =
-              OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-              ),
-            modifier = Modifier.fillMaxWidth().testTag("editor_text_input"),
-          )
-
-          // Typeface Chips
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-              text = stringResource(R.string.editor_font_style),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              TemplateFontStyle.entries.forEach { fontStyle ->
-                val selected = activeLayer.fontStyle == fontStyle
-                FilterChip(
-                  selected = selected,
-                  onClick = { onUpdateFontStyle(fontStyle) },
-                  label = {
-                    Text(
-                      text = stringResource(fontStyle.labelRes),
-                      style = MaterialTheme.typography.labelMedium,
-                    )
-                  },
-                  modifier = Modifier.heightIn(min = 48.dp),
-                )
-              }
-            }
-          }
-
-          // Ink Color Swatches
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-              text = stringResource(R.string.editor_text_color),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              EditorColorSwatches.forEach { swatch ->
-                val selected = activeLayer.textColor == swatch
-                Box(
-                  contentAlignment = Alignment.Center,
-                  modifier =
-                    Modifier.minimumInteractiveComponentSize()
-                      .size(34.dp)
-                      .clip(CircleShape)
-                      .background(swatch)
-                      .border(
-                        width = if (selected) 2.5.dp else 1.dp,
-                        color =
-                          if (selected) MaterialTheme.colorScheme.primary
-                          else MaterialTheme.colorScheme.outlineVariant,
-                        shape = CircleShape,
-                      )
-                      .clickable { onUpdateColor(swatch) },
-                ) {
-                  if (selected) {
-                    Icon(
-                      imageVector = Icons.Rounded.Check,
-                      contentDescription = null,
-                      tint =
-                        if (swatch == IvoryPrintInk || swatch == AntiqueGoldBright) CharcoalInk
-                        else Color.White,
-                      modifier = Modifier.size(16.dp),
-                    )
-                  }
-                }
-              }
-            }
-          }
-
-          // Font Size Slider
-          Column {
-            Text(
-              text = stringResource(R.string.editor_font_size, activeLayer.fontSizeSp.roundToInt()),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-              value = activeLayer.fontSizeSp,
-              onValueChange = onUpdateFontSize,
-              valueRange = 9f..40f,
-              colors =
-                SliderDefaults.colors(
-                  thumbColor = MaterialTheme.colorScheme.primary,
-                  activeTrackColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-          }
-
-          // Vertical Placement Slider
-          Column {
-            Text(
-              text = stringResource(R.string.editor_vertical_pos),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-              value = activeLayer.yFraction,
-              onValueChange = onUpdateVerticalPosition,
-              valueRange = 0.16f..0.84f,
-              colors =
-                SliderDefaults.colors(
-                  thumbColor = MaterialTheme.colorScheme.secondary,
-                  activeTrackColor = MaterialTheme.colorScheme.secondary,
-                ),
-            )
-          }
-        }
-      }
-    }
+@Composable
+private fun ShareInvitationButton(
+  enabled: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  FilledTonalButton(
+    onClick = onClick,
+    enabled = enabled,
+    shape = RoundedCornerShape(14.dp),
+    colors =
+      ButtonDefaults.filledTonalButtonColors(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+      ),
+    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    modifier = modifier.heightIn(min = 48.dp).testTag("share_invitation_button"),
+  ) {
+    Icon(
+      imageVector = Icons.Rounded.Share,
+      contentDescription = null,
+      modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(
+      text = stringResource(R.string.cta_share_invitation),
+      style = MaterialTheme.typography.labelLarge,
+      maxLines = 2,
+      textAlign = TextAlign.Center,
+    )
   }
 }

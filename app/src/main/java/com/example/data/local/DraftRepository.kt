@@ -17,6 +17,10 @@ interface DraftRepository {
     language: TemplateLanguage,
     layers: List<EditableTextLayer>,
     createdAtMillis: Long?,
+    eventDateMillis: Long? = null,
+    eventHour: Int? = null,
+    eventMinute: Int? = null,
+    use24HourFormat: Boolean = false,
   ): SavedInvitationCard
 
   suspend fun deleteDraft(draftId: String)
@@ -40,6 +44,10 @@ class RoomDraftRepository(
     language: TemplateLanguage,
     layers: List<EditableTextLayer>,
     createdAtMillis: Long?,
+    eventDateMillis: Long?,
+    eventHour: Int?,
+    eventMinute: Int?,
+    use24HourFormat: Boolean,
   ): SavedInvitationCard {
     val now = System.currentTimeMillis()
     val existingCreatedAt = createdAtMillis ?: draftDao.getDraftById(draftId)?.createdAtMillis ?: now
@@ -53,6 +61,10 @@ class RoomDraftRepository(
         layersJson = DraftJsonCodec.encodeLayers(layers),
         createdAtMillis = existingCreatedAt,
         updatedAtMillis = now,
+        eventDateMillis = eventDateMillis,
+        eventHour = eventHour,
+        eventMinute = eventMinute,
+        use24HourFormat = use24HourFormat,
       )
     draftDao.upsertDraft(entity)
     return DraftJsonCodec.toSavedCardOrNull(entity, now)

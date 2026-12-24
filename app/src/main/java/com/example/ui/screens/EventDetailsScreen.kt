@@ -23,14 +23,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -39,17 +44,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.EventDateTimeFormatter
 import com.example.model.EventDetailsDraft
 import com.example.model.InvitationTemplate
 import com.example.model.TemplateLanguage
 import com.example.ui.components.InvitationCardCanvas
 import com.example.ui.components.LanguageSwitchPill
+import com.example.ui.components.StudioDatePickerDialog
+import com.example.ui.components.StudioTimePickerDialog
 import com.example.ui.components.TierBadge
 import com.example.ui.theme.NotoSansDevanagariFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
@@ -70,10 +83,19 @@ fun EventDetailsScreen(
     venue: String?,
     hostNote: String?,
   ) -> Unit,
+  onUpdateEventDateTime: (
+    eventDateMillis: Long?,
+    eventHour: Int?,
+    eventMinute: Int?,
+    use24HourFormat: Boolean,
+  ) -> Unit,
   onContinueToEditor: () -> Unit,
   onNavigateBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var showDatePicker by remember { mutableStateOf(false) }
+  var showTimePicker by remember { mutableStateOf(false) }
+
   Scaffold(
     modifier = modifier.fillMaxSize(),
     containerColor = MaterialTheme.colorScheme.background,
@@ -175,7 +197,7 @@ fun EventDetailsScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Selected Template Summary Card (keeps selected template visible)
+        // Selected Template Summary Card
         Surface(
           shape = RoundedCornerShape(18.dp),
           color = MaterialTheme.colorScheme.surface,
@@ -266,11 +288,20 @@ fun EventDetailsScreen(
           testTag = "input_subtitle",
         )
 
-        EventDetailTextField(
-          label = stringResource(R.string.field_date_time),
-          value = draft.dateTime,
-          onValueChange = { onUpdateField(null, null, null, it, null, null) },
-          testTag = "input_date_time",
+        // Structured Event Date & Time Picker Card
+        EventDateTimePickerSection(
+          draft = draft,
+          language = language,
+          onPickDateClick = { showDatePicker = true },
+          onPickTimeClick = { showTimePicker = true },
+          onClockFormatChange = { use24Hour ->
+            onUpdateEventDateTime(
+              draft.eventDateMillis,
+              draft.eventHour,
+              draft.eventMinute,
+              use24Hour,
+            )
+          },
         )
 
         EventDetailTextField(
@@ -288,6 +319,215 @@ fun EventDetailsScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+      }
+    }
+  }
+
+  if (showDatePicker) {
+    StudioDatePickerDialog(
+      initialDateMillis = draft.eventDateMillis,
+      onConfirmDate = { chosenMillis ->
+        onUpdateEventDateTime(
+          chosenMillis,
+          draft.eventHour,
+          draft.eventMinute,
+          draft.use24HourFormat,
+        )
+      },
+      onDismiss = { showDatePicker = false },
+    )
+  }
+
+  if (showTimePicker) {
+    StudioTimePickerDialog(
+      initialHour = draft.eventHour,
+      initialMinute = draft.eventMinute,
+      is24Hour = draft.use24HourFormat,
+      onConfirmTime = { hour, minute ->
+        onUpdateEventDateTime(
+          draft.eventDateMillis,
+          hour,
+          minute,
+          draft.use24HourFormat,
+        )
+      },
+      onDismiss = { showTimePicker = false },
+    )
+  }
+}
+
+@Composable
+private fun EventDateTimePickerSection(
+  draft: EventDetailsDraft,
+  language: TemplateLanguage,
+  onPickDateClick: () -> Unit,
+  onPickTimeClick: () -> Unit,
+  onClockFormatChange: (Boolean) -> Unit,
+) {
+  val dateDisplay =
+    draft.eventDateMillis?.let { EventDateTimeFormatter.formatDate(it, language) }
+      ?: stringResource(R.string.event_pick_date_placeholder)
+  val timeDisplay =
+    if (draft.eventHour != null && draft.eventMinute != null) {
+      EventDateTimeFormatter.formatTime(
+        draft.eventHour,
+        draft.eventMinute,
+        draft.use24HourFormat,
+        language,
+      )
+    } else {
+      stringResource(R.string.event_pick_time_placeholder)
+    }
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedButton(
+          onClick = onPickDateClick,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier =
+            Modifier.weight(1f)
+              .heightIn(min = 52.dp)
+              .testTag("pick_event_date_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.CalendarMonth,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.event_date_label),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = dateDisplay,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+
+        OutlinedButton(
+          onClick = onPickTimeClick,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier =
+            Modifier.weight(1f)
+              .heightIn(min = 52.dp)
+              .testTag("pick_event_time_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Schedule,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(R.string.event_time_label),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = timeDisplay,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = stringResource(R.string.event_time_format_label),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = !draft.use24HourFormat,
+            onClick = { onClockFormatChange(false) },
+            label = {
+              Text(
+                text = stringResource(R.string.time_format_12h),
+                style = MaterialTheme.typography.labelMedium,
+              )
+            },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              ),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("time_format_12h"),
+          )
+          FilterChip(
+            selected = draft.use24HourFormat,
+            onClick = { onClockFormatChange(true) },
+            label = {
+              Text(
+                text = stringResource(R.string.time_format_24h),
+                style = MaterialTheme.typography.labelMedium,
+              )
+            },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              ),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("time_format_24h"),
+          )
+        }
+      }
+
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+          Text(
+            text = stringResource(R.string.event_datetime_preview_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = draft.dateTime,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily =
+              if (containsDevanagari(draft.dateTime)) NotoSansDevanagariFontFamily
+              else PlusJakartaSansFontFamily,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("formatted_event_datetime_preview"),
+          )
+        }
       }
     }
   }

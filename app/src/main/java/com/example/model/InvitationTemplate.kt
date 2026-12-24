@@ -36,13 +36,16 @@ enum class TemplateLanguage(
   HINDI("hi", R.string.lang_hindi),
 }
 
-enum class TextLayerRole(@param:StringRes val labelRes: Int) {
-  EYEBROW(R.string.layer_role_eyebrow),
-  TITLE(R.string.layer_role_title),
-  SUBTITLE(R.string.layer_role_subtitle),
-  DATE_TIME(R.string.layer_role_date_time),
-  VENUE(R.string.layer_role_venue),
-  HOST_NOTE(R.string.layer_role_host_note),
+enum class TextLayerRole(
+  @param:StringRes val labelRes: Int,
+  val defaultBold: Boolean = false,
+) {
+  EYEBROW(R.string.layer_role_eyebrow, defaultBold = true),
+  TITLE(R.string.layer_role_title, defaultBold = true),
+  SUBTITLE(R.string.layer_role_subtitle, defaultBold = false),
+  DATE_TIME(R.string.layer_role_date_time, defaultBold = true),
+  VENUE(R.string.layer_role_venue, defaultBold = false),
+  HOST_NOTE(R.string.layer_role_host_note, defaultBold = false),
 }
 
 enum class TemplateFontStyle(@param:StringRes val labelRes: Int) {
@@ -83,6 +86,8 @@ data class EditableTextLayer(
   val fontStyle: TemplateFontStyle,
   val textAlign: TextAlign = TextAlign.Center,
   val maxWidthFraction: Float = 0.78f,
+  val isBold: Boolean = role.defaultBold,
+  val isItalic: Boolean = false,
 ) {
   fun textFor(language: TemplateLanguage): String =
     if (language == TemplateLanguage.HINDI) textHi else textEn
@@ -123,4 +128,8 @@ data class EventDetailsDraft(
   val dateTime: String,
   val venue: String,
   val hostNote: String,
+  val eventDateMillis: Long? = null,
+  val eventHour: Int? = null,
+  val eventMinute: Int? = null,
+  val use24HourFormat: Boolean = false,
 )

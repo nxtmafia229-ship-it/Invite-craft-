@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
 
 /**
  * Renders an [InvitationTemplate] and its editable [EditableTextLayer] list onto
- * a high-resolution 3:4 portrait [Bitmap] off the main thread.
+ * a high-resolution 3:4 portrait [Bitmap] off the main thread, preserving layer order,
+ * position, font family, bold/italic styles, alignment, and exact ARGB ink color.
  */
 class InvitationBitmapRenderer(
   private val context: Context,
@@ -78,7 +79,7 @@ class InvitationBitmapRenderer(
             pxPerRefDp = pxPerRefDp,
           )
 
-          // 4. Separate Editable Text Layers (supports Hindi Devanagari & English)
+          // 4. Separate Editable Text Layers (rendered in exact layer order)
           val activeLayers = layers.ifEmpty { template.textLayers }
           activeLayers.forEach { layer ->
             val text = layer.textFor(language)
@@ -225,13 +226,19 @@ class InvitationBitmapRenderer(
     pxPerRefDp: Float,
   ) {
     val textSizePx = (layer.fontSizeSp * pxPerRefDp).coerceAtLeast(18f)
-    val typeface = resolveTypeface(layer.fontStyle, layer.role, text)
+    val resolvedTypeface = resolveTypeface(layer.fontStyle, layer.isBold, layer.isItalic, text)
 
     val textPaint =
       TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         color = layer.textColor.toArgb()
         textSize = textSizePx
-        this.typeface = typeface
+        typeface = resolvedTypeface
+        if (layer.isBold && !resolvedTypeface.isBold) {
+          isFakeBoldText = true
+        }
+        if (layer.isItalic && !resolvedTypeface.isItalic) {
+          textSkewX = -0.22f
+        }
         if (layer.role == TextLayerRole.EYEBROW) {
           letterSpacing = 0.08f
         }
@@ -255,10 +262,11 @@ class InvitationBitmapRenderer(
         .setIncludePad(false)
         .build()
 
-    val boxLeft = (EXPORT_WIDTH_PX * layer.xFraction) - (maxBoxWidthPx / 2f)
-    val clampedLeft = boxLeft.coerceIn(24f, (EXPORT_WIDTH_PX - maxBoxWidthPx - 24).toFloat())
-    val targetTop = (EXPORT_HEIGHT_PX * layer.yFraction) - (staticLayout.height / 2f)
     val safeMargin = 32f
+    val boxLeft = (EXPORT_WIDTH_PX * layer.xFraction) - (maxBoxWidthPx / 2f)
+    val maxLeft = (EXPORT_WIDTH_PX - maxBoxWidthPx - safeMargin).coerceAtLeast(safeMargin)
+    val clampedLeft = boxLeft.coerceIn(safeMargin, maxLeft)
+    val targetTop = (EXPORT_HEIGHT_PX * layer.yFraction) - (staticLayout.height / 2f)
     val maxTop = (EXPORT_HEIGHT_PX - staticLayout.height - safeMargin).coerceAtLeast(safeMargin)
     val clampedTop = targetTop.coerceIn(safeMargin, maxTop)
 
@@ -270,7 +278,8 @@ class InvitationBitmapRenderer(
 
   private fun resolveTypeface(
     fontStyle: TemplateFontStyle,
-    role: TextLayerRole,
+    isBold: Boolean,
+    isItalic: Boolean,
     text: String,
   ): Typeface {
     val hasDevanagari = containsDevanagari(text)
@@ -291,10 +300,10 @@ class InvitationBitmapRenderer(
         }
 
     val styleFlag =
-      when (role) {
-        TextLayerRole.TITLE,
-        TextLayerRole.EYEBROW,
-        TextLayerRole.DATE_TIME -> Typeface.BOLD
+      when {
+        isBold && isItalic -> Typeface.BOLD_ITALIC
+        isBold -> Typeface.BOLD
+        isItalic -> Typeface.ITALIC
         else -> Typeface.NORMAL
       }
     return Typeface.create(base, styleFlag)

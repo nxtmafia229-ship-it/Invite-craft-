@@ -11,31 +11,21 @@ import com.example.R
 val CormorantGaramondFontFamily =
   FontFamily(
     Font(R.font.cormorant_garamond, FontWeight.Normal),
-    Font(R.font.cormorant_garamond, FontWeight.SemiBold),
-    Font(R.font.cormorant_garamond, FontWeight.Bold),
   )
 
 val PlusJakartaSansFontFamily =
   FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold),
   )
 
 val NotoSerifDevanagariFontFamily =
   FontFamily(
     Font(R.font.noto_serif_devanagari, FontWeight.Normal),
-    Font(R.font.noto_serif_devanagari, FontWeight.SemiBold),
-    Font(R.font.noto_serif_devanagari, FontWeight.Bold),
   )
 
 val NotoSansDevanagariFontFamily =
   FontFamily(
     Font(R.font.noto_sans_devanagari, FontWeight.Normal),
-    Font(R.font.noto_sans_devanagari, FontWeight.Medium),
-    Font(R.font.noto_sans_devanagari, FontWeight.SemiBold),
-    Font(R.font.noto_sans_devanagari, FontWeight.Bold),
   )
 
 fun containsDevanagari(text: String): Boolean =

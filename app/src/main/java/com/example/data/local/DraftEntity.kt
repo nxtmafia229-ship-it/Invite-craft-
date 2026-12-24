@@ -13,4 +13,8 @@ data class DraftEntity(
   val layersJson: String,
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
+  val eventDateMillis: Long? = null,
+  val eventHour: Int? = null,
+  val eventMinute: Int? = null,
+  val use24HourFormat: Boolean = false,
 )

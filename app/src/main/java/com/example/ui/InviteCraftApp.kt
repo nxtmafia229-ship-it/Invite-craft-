@@ -74,7 +74,6 @@ fun InviteCraftApp(
 
   val shareLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-      // Safe cancellation or completion cleanup
       studioViewModel.consumeShareEvent()
     }
 
@@ -187,7 +186,7 @@ fun InviteCraftApp(
               listOf(
                 navArgument(ARG_OCCASION_ID) {
                   type = NavType.StringType
-                }
+                },
               ),
           ) { backStackEntry ->
             val occasionId = backStackEntry.arguments?.getString(ARG_OCCASION_ID)
@@ -219,7 +218,7 @@ fun InviteCraftApp(
               listOf(
                 navArgument(ARG_TEMPLATE_ID) {
                   type = NavType.StringType
-                }
+                },
               ),
           ) { backStackEntry ->
             val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
@@ -249,7 +248,7 @@ fun InviteCraftApp(
               listOf(
                 navArgument(ARG_TEMPLATE_ID) {
                   type = NavType.StringType
-                }
+                },
               ),
           ) { backStackEntry ->
             val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
@@ -266,6 +265,7 @@ fun InviteCraftApp(
                 language = studioUiState.language,
                 onLanguageChange = studioViewModel::setLanguage,
                 onUpdateField = studioViewModel::updateDraftField,
+                onUpdateEventDateTime = studioViewModel::updateEventDateTime,
                 onContinueToEditor = {
                   studioViewModel.applyDraftToEditor()
                   navController.navigate("$ROUTE_EDITOR_PREFIX/${template.id}") {
@@ -283,7 +283,7 @@ fun InviteCraftApp(
               listOf(
                 navArgument(ARG_TEMPLATE_ID) {
                   type = NavType.StringType
-                }
+                },
               ),
           ) { backStackEntry ->
             val templateId = backStackEntry.arguments?.getString(ARG_TEMPLATE_ID)
@@ -293,23 +293,42 @@ fun InviteCraftApp(
             val template =
               studioUiState.selectedTemplate ?: TemplateRepository.findById(templateId)
             if (template != null) {
+              val currentDraft = studioUiState.eventDraft
               InvitationEditorScreen(
                 template = template,
                 layers = studioUiState.editorLayers.ifEmpty { template.textLayers },
                 activeLayerId = studioUiState.activeLayerId,
                 language = studioUiState.language,
+                recentColors = studioUiState.recentColors,
+                canUndo = studioUiState.canUndo,
+                canRedo = studioUiState.canRedo,
                 exportFormat = studioUiState.exportFormat,
                 isExporting = studioUiState.isExporting,
                 isSharing = studioUiState.isSharing,
                 statusFeedback = studioUiState.statusFeedback,
+                eventDateMillis = currentDraft?.eventDateMillis,
+                eventHour = currentDraft?.eventHour,
+                eventMinute = currentDraft?.eventMinute,
+                use24HourFormat = currentDraft?.use24HourFormat ?: false,
                 onLanguageChange = studioViewModel::setLanguage,
                 onSelectLayer = studioViewModel::selectActiveLayer,
-                onUpdateLayerText = studioViewModel::updateActiveLayerText,
-                onUpdateFontSize = studioViewModel::updateActiveLayerFontSize,
-                onUpdateVerticalPosition = studioViewModel::updateActiveLayerYPosition,
+                onBeginDragLayer = studioViewModel::beginDragLayer,
+                onDragLayerToFraction = studioViewModel::dragLayerToFraction,
+                onBeginPinchResize = studioViewModel::beginPinchResize,
+                onPinchResizeFactor = studioViewModel::pinchResizeActiveLayer,
+                onUpdateLayerText = studioViewModel::updateLayerText,
+                onUpdateEventDateTime = studioViewModel::updateEventDateTime,
+                onStepFontSize = studioViewModel::stepActiveLayerFontSize,
                 onUpdateColor = studioViewModel::updateActiveLayerColor,
                 onUpdateFontStyle = studioViewModel::updateActiveLayerFontStyle,
+                onToggleBold = studioViewModel::toggleActiveLayerBold,
+                onToggleItalic = studioViewModel::toggleActiveLayerItalic,
+                onUpdateAlign = studioViewModel::updateActiveLayerAlign,
+                onBringForward = studioViewModel::bringActiveLayerForward,
+                onSendBackward = studioViewModel::sendActiveLayerBackward,
                 onResetLayerPosition = studioViewModel::resetActiveLayerPosition,
+                onUndo = studioViewModel::undo,
+                onRedo = studioViewModel::redo,
                 onSelectExportFormat = studioViewModel::setExportFormat,
                 onSaveDesign = { studioViewModel.saveCurrentDesign() },
                 onExportImage = { studioViewModel.exportToGallery() },

@@ -92,15 +92,56 @@
     <string name="field_host_note">Host / Family Note</string>
     <string name="cta_continue_to_editor">Continue to Editor</string>
 
+    <!-- Event Details Date & Time Pickers -->
+    <string name="event_date_label">Event Date</string>
+    <string name="event_time_label">Event Time</string>
+    <string name="event_pick_date_placeholder">Select celebration date</string>
+    <string name="event_pick_time_placeholder">Select event time</string>
+    <string name="event_time_format_label">Clock Format</string>
+    <string name="time_format_12h">12-hour</string>
+    <string name="time_format_24h">24-hour</string>
+    <string name="event_date_picker_title">Choose Event Date</string>
+    <string name="event_time_picker_title">Choose Event Time</string>
+    <string name="event_datetime_preview_label">Card Date &amp; Time Preview</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_edit">Edit</string>
+
     <!-- Invitation Editor -->
     <string name="editor_title">Studio Editor</string>
-    <string name="editor_tap_layer_hint">Tap any text on the card or select a layer below to customize typography, color, and placement.</string>
-    <string name="editor_active_layer">Editing: %1$s</string>
+    <string name="editor_canvas_hint">Tap text to select · Drag to move · Pinch to resize · Double-tap to edit</string>
+    <string name="editor_no_selection_prompt">Tap any text on the invitation card to customize font, size, alignment, and ink color.</string>
+    <string name="editor_text_selected_badge">Text Selected</string>
+    <string name="editor_active_layer">Text Selected: %1$s</string>
+    <string name="editor_pick_date_short">Pick Date</string>
+    <string name="editor_pick_time_short">Pick Time</string>
     <string name="editor_text_label">Layer Text</string>
-    <string name="editor_font_size">Size (%1$d sp)</string>
-    <string name="editor_vertical_pos">Vertical Position</string>
-    <string name="editor_font_style">Typeface</string>
-    <string name="editor_text_color">Ink Color</string>
+    <string name="editor_edit_text_title">Edit %1$s</string>
+    <string name="editor_font_size_short">%1$d sp</string>
+    <string name="editor_font_family_cd">Choose font family</string>
+    <string name="editor_font_size_decrease_cd">Decrease font size</string>
+    <string name="editor_font_size_increase_cd">Increase font size</string>
+    <string name="editor_bold_cd">Toggle bold</string>
+    <string name="editor_italic_cd">Toggle italic</string>
+    <string name="editor_align_start_cd">Align text left</string>
+    <string name="editor_align_center_cd">Align text center</string>
+    <string name="editor_align_end_cd">Align text right</string>
+    <string name="editor_bring_forward_cd">Bring layer forward</string>
+    <string name="editor_send_backward_cd">Send layer backward</string>
+    <string name="editor_undo_cd">Undo edit</string>
+    <string name="editor_redo_cd">Redo edit</string>
+    <string name="editor_color_palette_cd">Open ink color picker</string>
+    <string name="editor_text_color">Color</string>
+    <string name="editor_color_palette_title">Studio Ink Colors</string>
+    <string name="editor_recent_colors_title">Recently Used</string>
+    <string name="editor_custom_color_title">Custom ARGB Color</string>
+    <string name="editor_custom_hex_label">Hex ARGB (#AARRGGBB or #RRGGBB)</string>
+    <string name="editor_hue_label">Hue</string>
+    <string name="editor_saturation_label">Saturation</string>
+    <string name="editor_brightness_label">Brightness</string>
+    <string name="editor_opacity_label">Opacity</string>
+    <string name="cta_apply_color">Apply Color</string>
     <string name="cta_save_design">Save Draft</string>
     <string name="cta_export_image">Export Image</string>
     <string name="cta_share_invitation">Share</string>
@@ -116,7 +157,8 @@
     <string name="share_chooser_title">Share Invitation</string>
     <string name="share_invitation_subject">%1$s — InviteCraft Invitation</string>
     <string name="share_invitation_text">You’re invited! Created with InviteCraft for %1$s.</string>
-    <string name="editor_reset_layer">Reset Position</string>
+    <string name="editor_reset_layer">Reset</string>
+    <string name="editor_reset_layer_cd">Reset selected element</string>
 
     <!-- My Designs & Settings -->
     <string name="my_designs_title">My Designs</string>
