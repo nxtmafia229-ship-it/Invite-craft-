@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -164,7 +165,10 @@ fun InviteCraftApp(
         NavHost(
           navController = navController,
           startDestination = InviteCraftTab.HOME.route,
-          modifier = Modifier.fillMaxSize().padding(innerPadding),
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(innerPadding)
+              .consumeWindowInsets(innerPadding),
         ) {
           composable(route = InviteCraftTab.HOME.route) {
             HomeScreen(

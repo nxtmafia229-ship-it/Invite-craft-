@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,7 @@ fun EventDetailsScreen(
   var showTimePicker by remember { mutableStateOf(false) }
 
   Scaffold(
-    modifier = modifier.fillMaxSize(),
+    modifier = modifier.fillMaxSize().imePadding(),
     containerColor = MaterialTheme.colorScheme.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
@@ -147,12 +148,13 @@ fun EventDetailsScreen(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 2.dp,
         shadowElevation = 6.dp,
+        modifier = Modifier.testTag("event_details_bottom_bar"),
       ) {
         Column {
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
           ) {
             Button(
               onClick = onContinueToEditor,
@@ -162,11 +164,11 @@ fun EventDetailsScreen(
                   containerColor = MaterialTheme.colorScheme.primary,
                   contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
-              contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+              contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
               modifier =
                 Modifier.fillMaxWidth()
                   .widthIn(max = 520.dp)
-                  .heightIn(min = 52.dp)
+                  .heightIn(min = 48.dp)
                   .testTag("continue_to_editor_button"),
             ) {
               Text(
@@ -194,8 +196,8 @@ fun EventDetailsScreen(
           Modifier.fillMaxSize()
             .widthIn(max = 680.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         // Selected Template Summary Card
         Surface(
@@ -317,8 +319,6 @@ fun EventDetailsScreen(
           onValueChange = { onUpdateField(null, null, null, null, null, it) },
           testTag = "input_host_note",
         )
-
-        Spacer(modifier = Modifier.height(8.dp))
       }
     }
   }
