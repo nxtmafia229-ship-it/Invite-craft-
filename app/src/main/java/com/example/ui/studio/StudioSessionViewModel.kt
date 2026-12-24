@@ -25,6 +25,7 @@ import com.example.model.InvitationTemplate
 import com.example.model.TemplateFontStyle
 import com.example.model.TemplateLanguage
 import com.example.model.TextLayerRole
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -637,6 +638,8 @@ class StudioSessionViewModel(
             statusFeedback = EditorStatusFeedback.DraftSaved(titleLayer),
           )
         }
+      } catch (ce: CancellationException) {
+        throw ce
       } catch (t: Throwable) {
         _uiState.update { current ->
           current.copy(
@@ -774,6 +777,15 @@ class StudioSessionViewModel(
       it.copy(
         pendingShareEvent = null,
         statusFeedback = EditorStatusFeedback.Error(reason),
+      )
+    }
+  }
+
+  fun onStoragePermissionDenied(message: String) {
+    _uiState.update {
+      it.copy(
+        isExporting = false,
+        statusFeedback = EditorStatusFeedback.Error(message),
       )
     }
   }

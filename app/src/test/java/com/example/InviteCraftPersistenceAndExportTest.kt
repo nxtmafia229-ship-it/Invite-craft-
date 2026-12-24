@@ -536,6 +536,170 @@ class InviteCraftPersistenceAndExportTest {
     assertEquals(titleDefault.fontStyle, resetTitle.fontStyle)
     assertEquals(titleDefault.isBold, resetTitle.isBold)
   }
+  @Test
+  fun mediaStorePublishReturningZeroFailsDeletesPendingRowAndCleansPartialFile() =
+    runBlocking {
+      val provider = ConfigurablePublishMediaStoreProvider(appContext.cacheDir, updateReturnCount = 0)
+      provider.attachInfo(
+        appContext,
+        android.content.pm.ProviderInfo().apply { authority = "media" },
+      )
+      ShadowContentResolver.registerProviderInternal("media", provider)
+
+      val exporter = AndroidInvitationMediaExporter(appContext)
+      val template = TemplateRepository.findById("wedding_floral_mogra")!!
+
+      val result =
+        exporter.saveToGallery(
+          template = template,
+          layers = template.textLayers,
+          language = TemplateLanguage.ENGLISH,
+          format = ExportFormat.PNG,
+        )
+
+      assertTrue("Expected Failure when MediaStore update returns 0, got $result", result is GalleryExportResult.Failure)
+      assertTrue("Expected IS_PENDING update to be attempted", provider.updateCalled)
+      assertTrue("Expected pending MediaStore row to be deleted", provider.deleteCalled)
+      assertEquals(provider.lastInsertedUri, provider.lastDeletedUri)
+      assertFalse(
+        "Expected partially written backing file to be deleted",
+        provider.lastWrittenFile?.exists() == true,
+      )
+    }
+
+  @Test
+  fun mediaStorePublishThrowingExceptionFailsDeletesPendingRowAndCleansPartialFile() =
+    runBlocking {
+      val provider =
+        ConfigurablePublishMediaStoreProvider(
+          rootDir = appContext.cacheDir,
+          throwOnUpdate = SecurityException("Simulated MediaStore publish rejection"),
+        )
+      provider.attachInfo(
+        appContext,
+        android.content.pm.ProviderInfo().apply { authority = "media" },
+      )
+      ShadowContentResolver.registerProviderInternal("media", provider)
+
+      val exporter = AndroidInvitationMediaExporter(appContext)
+      val template = TemplateRepository.findById("wedding_floral_mogra")!!
+
+      val result =
+        exporter.saveToGallery(
+          template = template,
+          layers = template.textLayers,
+          language = TemplateLanguage.HINDI,
+          format = ExportFormat.JPG,
+        )
+
+      assertTrue("Expected Failure when MediaStore update throws, got $result", result is GalleryExportResult.Failure)
+      assertTrue("Expected IS_PENDING update to be attempted", provider.updateCalled)
+      assertTrue("Expected pending MediaStore row to be deleted", provider.deleteCalled)
+      assertEquals(provider.lastInsertedUri, provider.lastDeletedUri)
+      assertFalse(
+        "Expected partially written backing file to be deleted",
+        provider.lastWrittenFile?.exists() == true,
+      )
+    }
+
+  @Test
+  fun successfulMediaStorePublicationClearsPendingFlagAndDoesNotDeleteRow() =
+    runBlocking {
+      val provider = ConfigurablePublishMediaStoreProvider(appContext.cacheDir, updateReturnCount = 1)
+      provider.attachInfo(
+        appContext,
+        android.content.pm.ProviderInfo().apply { authority = "media" },
+      )
+      ShadowContentResolver.registerProviderInternal("media", provider)
+
+      val exporter = AndroidInvitationMediaExporter(appContext)
+      val template = TemplateRepository.findById("anniversary_minimal_aurelia")!!
+
+      val result =
+        exporter.saveToGallery(
+          template = template,
+          layers = template.textLayers,
+          language = TemplateLanguage.ENGLISH,
+          format = ExportFormat.PNG,
+        )
+
+      assertTrue("Expected Success when update returns 1, got $result", result is GalleryExportResult.Success)
+      assertTrue(provider.updateCalled)
+      assertEquals(0, provider.lastUpdatedPendingValue)
+      assertFalse("Successful publish must not delete row", provider.deleteCalled)
+      assertTrue(provider.lastWrittenFile?.exists() == true)
+    }
+
+  @Test
+  fun legacyStoragePermissionRequirementMatchesApi24To28Boundary() {
+    assertTrue(AndroidInvitationMediaExporter.requiresLegacyStoragePermission(24))
+    assertTrue(AndroidInvitationMediaExporter.requiresLegacyStoragePermission(28))
+    assertFalse(AndroidInvitationMediaExporter.requiresLegacyStoragePermission(29))
+    assertFalse(AndroidInvitationMediaExporter.requiresLegacyStoragePermission(36))
+  }
+}
+
+private class ConfigurablePublishMediaStoreProvider(
+  private val rootDir: java.io.File,
+  private val updateReturnCount: Int = 1,
+  private val throwOnUpdate: Throwable? = null,
+) : ContentProvider() {
+  var lastWrittenFile: java.io.File? = null
+  var lastInsertedUri: Uri? = null
+  var lastDeletedUri: Uri? = null
+  var updateCalled = false
+  var deleteCalled = false
+  var lastUpdatedPendingValue: Int? = null
+  private var counter = 0
+
+  override fun onCreate(): Boolean = true
+
+  override fun insert(uri: Uri, values: ContentValues?): Uri {
+    val file = java.io.File(rootDir, "publish_test_${++counter}.tmp").apply { createNewFile() }
+    lastWrittenFile = file
+    val inserted = Uri.withAppendedPath(uri, counter.toString())
+    lastInsertedUri = inserted
+    return inserted
+  }
+
+  override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+    val target = lastWrittenFile ?: throw FileNotFoundException("No active export file")
+    return ParcelFileDescriptor.open(
+      target,
+      ParcelFileDescriptor.MODE_CREATE or
+        ParcelFileDescriptor.MODE_TRUNCATE or
+        ParcelFileDescriptor.MODE_WRITE_ONLY,
+    )
+  }
+
+  override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+    deleteCalled = true
+    lastDeletedUri = uri
+    lastWrittenFile?.delete()
+    return 1
+  }
+
+  override fun update(
+    uri: Uri,
+    values: ContentValues?,
+    selection: String?,
+    selectionArgs: Array<out String>?,
+  ): Int {
+    updateCalled = true
+    lastUpdatedPendingValue = values?.getAsInteger(android.provider.MediaStore.Images.Media.IS_PENDING)
+    throwOnUpdate?.let { throw it }
+    return updateReturnCount
+  }
+
+  override fun query(
+    uri: Uri,
+    projection: Array<out String>?,
+    selection: String?,
+    selectionArgs: Array<out String>?,
+    sortOrder: String?,
+  ): Cursor? = null
+
+  override fun getType(uri: Uri): String = "image/png"
 }
 
 private class RecordingMediaStoreProvider(

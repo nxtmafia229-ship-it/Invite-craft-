@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,6 +96,26 @@ fun InviteCraftApp(
         .onFailure { error ->
           studioViewModel.onShareLaunchFailed(error.message ?: shareFailedFallback)
         }
+    }
+  }
+
+  val storagePermissionDeniedMessage =
+    stringResource(R.string.editor_export_storage_permission_denied)
+
+  val legacyStoragePermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+      if (isGranted) {
+        studioViewModel.exportToGallery()
+      } else {
+        studioViewModel.onStoragePermissionDenied(storagePermissionDeniedMessage)
+      }
+    }
+
+  val onRequestGalleryExport: () -> Unit = {
+    if (AndroidInvitationMediaExporter.hasLegacyGalleryWritePermission(context)) {
+      studioViewModel.exportToGallery()
+    } else {
+      legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
   }
 
@@ -331,7 +352,7 @@ fun InviteCraftApp(
                 onRedo = studioViewModel::redo,
                 onSelectExportFormat = studioViewModel::setExportFormat,
                 onSaveDesign = { studioViewModel.saveCurrentDesign() },
-                onExportImage = { studioViewModel.exportToGallery() },
+                onExportImage = onRequestGalleryExport,
                 onShareInvitation = { studioViewModel.prepareShare() },
                 onFeedbackConsumed = studioViewModel::clearStatusFeedback,
                 onNavigateBack = { navController.popBackStack() },

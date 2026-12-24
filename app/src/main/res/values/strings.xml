@@ -151,6 +151,8 @@
     <string name="editor_saved_snackbar">Draft “%1$s” saved to My Designs</string>
     <string name="editor_export_success">Saved %1$s to Pictures/InviteCraft</string>
     <string name="editor_export_failed">Could not save image to Gallery. Please try again.</string>
+    <string name="editor_export_publish_failed">Could not publish image to Gallery. Please try again.</string>
+    <string name="editor_export_storage_permission_denied">Storage permission is required to save invitations to Gallery on Android 7–9.</string>
     <string name="editor_share_failed">Could not prepare invitation for sharing. Please try again.</string>
     <string name="editor_exporting_progress">Rendering invitation…</string>
     <string name="editor_sharing_progress">Preparing share card…</string>

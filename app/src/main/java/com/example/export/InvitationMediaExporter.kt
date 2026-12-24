@@ -1,21 +1,25 @@
 package com.example.export
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.R
 import com.example.model.EditableTextLayer
 import com.example.model.InvitationTemplate
 import com.example.model.TemplateLanguage
 import com.example.model.TextLayerRole
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -52,10 +56,17 @@ class AndroidInvitationMediaExporter(
     language: TemplateLanguage,
     format: ExportFormat,
   ): GalleryExportResult {
+    if (!hasLegacyGalleryWritePermission(context)) {
+      return GalleryExportResult.Failure(
+        context.getString(R.string.editor_export_storage_permission_denied),
+      )
+    }
+
     val title = resolveTitle(template, layers, language)
     val bitmapResult = renderer.render(template, layers, language)
     val bitmap =
       bitmapResult.getOrElse { error ->
+        if (error is CancellationException) throw error
         return GalleryExportResult.Failure(
           error.message ?: context.getString(R.string.editor_export_failed),
         )
@@ -91,12 +102,14 @@ class AndroidInvitationMediaExporter(
     val bitmapResult = renderer.render(template, layers, language)
     val bitmap =
       bitmapResult.getOrElse { error ->
+        if (error is CancellationException) throw error
         return SharePrepareResult.Failure(
           error.message ?: context.getString(R.string.editor_share_failed),
         )
       }
 
     return withContext(Dispatchers.IO) {
+      var outFile: File? = null
       try {
         val shareDir = File(context.cacheDir, "shared_invites").apply { mkdirs() }
         // Keep cache tidy by removing stale temp share files older than 1 hour
@@ -111,11 +124,12 @@ class AndroidInvitationMediaExporter(
             format = format,
             uniqueCounter = exportCounter.incrementAndGet(),
           )
-        val outFile = File(shareDir, displayName)
-        FileOutputStream(outFile).use { stream ->
+        val targetFile = File(shareDir, displayName)
+        outFile = targetFile
+        FileOutputStream(targetFile).use { stream ->
           val compressed = bitmap.compress(format.compressFormat, format.quality, stream)
           if (!compressed) {
-            outFile.delete()
+            targetFile.delete()
             return@withContext SharePrepareResult.Failure(
               context.getString(R.string.editor_share_failed),
             )
@@ -127,7 +141,7 @@ class AndroidInvitationMediaExporter(
           FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
-            outFile,
+            targetFile,
           )
         SharePrepareResult.Success(
           uri = uri,
@@ -135,7 +149,11 @@ class AndroidInvitationMediaExporter(
           mimeType = format.mimeType,
           invitationTitle = title,
         )
+      } catch (ce: CancellationException) {
+        outFile?.let { runCatching { it.delete() } }
+        throw ce
       } catch (t: Throwable) {
+        outFile?.let { runCatching { it.delete() } }
         SharePrepareResult.Failure(
           t.message ?: context.getString(R.string.editor_share_failed),
         )
@@ -175,7 +193,7 @@ class AndroidInvitationMediaExporter(
       val stream: OutputStream =
         contentResolver.openOutputStream(uri)
           ?: run {
-            runCatching { contentResolver.delete(uri, null, null) }
+            cleanupPendingMediaRow(contentResolver, uri)
             return GalleryExportResult.Failure(context.getString(R.string.editor_export_failed))
           }
 
@@ -187,20 +205,35 @@ class AndroidInvitationMediaExporter(
         }
 
       if (!compressed) {
-        runCatching { contentResolver.delete(uri, null, null) }
+        cleanupPendingMediaRow(contentResolver, uri)
         return GalleryExportResult.Failure(context.getString(R.string.editor_export_failed))
       }
 
       if (isQOrHigher) {
         val publishValues = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-        contentResolver.update(uri, publishValues, null, null)
+        val updatedRows = contentResolver.update(uri, publishValues, null, null)
+        if (updatedRows <= 0) {
+          cleanupPendingMediaRow(contentResolver, uri)
+          return GalleryExportResult.Failure(
+            context.getString(R.string.editor_export_publish_failed),
+          )
+        }
       }
 
       GalleryExportResult.Success(uri = uri, displayName = displayName, format = format)
+    } catch (ce: CancellationException) {
+      insertedUri?.let { uri -> cleanupPendingMediaRow(contentResolver, uri) }
+      throw ce
     } catch (t: Throwable) {
-      insertedUri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
-      GalleryExportResult.Failure(t.message ?: context.getString(R.string.editor_export_failed))
+      insertedUri?.let { uri -> cleanupPendingMediaRow(contentResolver, uri) }
+      GalleryExportResult.Failure(
+        t.message ?: context.getString(R.string.editor_export_failed),
+      )
     }
+  }
+
+  private fun cleanupPendingMediaRow(contentResolver: ContentResolver, uri: Uri) {
+    runCatching { contentResolver.delete(uri, null, null) }
   }
 
   private fun resolveTitle(
@@ -215,6 +248,17 @@ class AndroidInvitationMediaExporter(
       ?: template.name
 
   companion object {
+    fun requiresLegacyStoragePermission(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+      sdkInt < Build.VERSION_CODES.Q
+
+    fun hasLegacyGalleryWritePermission(context: Context): Boolean {
+      if (!requiresLegacyStoragePermission()) return true
+      return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+      ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun buildShareChooserIntent(
       context: Context,
       result: SharePrepareResult.Success,

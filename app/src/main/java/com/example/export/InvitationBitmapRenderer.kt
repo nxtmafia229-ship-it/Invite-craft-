@@ -50,7 +50,7 @@ class InvitationBitmapRenderer(
     language: TemplateLanguage,
   ): Result<Bitmap> =
     withContext(Dispatchers.Default) {
-      runCatching {
+      try {
         require(layers.isNotEmpty() || template.textLayers.isNotEmpty()) {
           "Template has no renderable content."
         }
@@ -93,11 +93,15 @@ class InvitationBitmapRenderer(
             }
           }
 
-          bitmap
+          Result.success(bitmap)
         } catch (t: Throwable) {
           bitmap.recycle()
-          throw t
+          if (t is kotlinx.coroutines.CancellationException) throw t
+          Result.failure(t)
         }
+      } catch (t: Throwable) {
+        if (t is kotlinx.coroutines.CancellationException) throw t
+        Result.failure(t)
       }
     }
 
